@@ -13,7 +13,7 @@ import {
   listFeatGrants,
   type FeatGrant,
 } from '@/rules/feats'
-import { areBaseAbilitiesValid, areOriginAbilitiesWithinCap } from '@/rules/abilities'
+import { areBaseAbilitiesValid, areOriginAbilitiesWithinCap, isPointBuyMethod } from '@/rules/abilities'
 import { getFlexibleBonusGroups, getFlexibleBonusRule, getRaceAbilityBonuses, SKILL_IDS } from '@/rules/derive'
 import { buildTimelineForDraft } from '@/rules/timeline'
 import { getOptionPrerequisiteFailures, type OptionPrerequisiteFailure } from '@/rules/option-prerequisites'
@@ -287,8 +287,10 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
       message: '基础属性不符合所选生成方式。',
       resolution: draft.abilityMethod === 'standard-array'
         ? '恰好使用15、14、13、12、10、8各一次。'
-        : draft.abilityMethod === 'point-buy'
-          ? '只计算六项基础值：每项至少为8，每提高1点消耗1点，总花费不得超过27点。'
+        : isPointBuyMethod(draft.abilityMethod)
+          ? draft.ruleset === '5e-2024' || draft.abilityMethod === 'official-point-buy'
+            ? '官方购点：基础值范围8—15，9—13每提高1点消耗1点，14与15每提高1点消耗2点，总花费不得超过27点。'
+            : '自由购点团规：基础值范围8—20，每提高1点消耗1点，总花费不得超过27点。'
           : '将每项基础属性保持在3—20。',
     })
   }
