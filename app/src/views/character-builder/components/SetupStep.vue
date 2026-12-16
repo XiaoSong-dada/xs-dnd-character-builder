@@ -34,11 +34,11 @@ const RULESETS = [
   { id: '5e-2014' as RulesetId, title: '2014 核心规则', description: 'SRD 5.1 与既有扩展书；当前完整支持。' },
   { id: '5e-2024' as RulesetId, title: '2024 核心规则', description: '2024 玩家手册与城主指南；车卡流程可用，资源结算与导出待后续批次。' },
 ]
-/** 任务卡摘要用短名称；选项卡的完整说明仍留在模板里（27 点购点说明随规则版本变化）。 */
-const METHOD_LABELS: Readonly<Record<AbilityMethod, string>> = {
-  'standard-array': '标准数组',
-  'point-buy': '27点购点',
-  custom: '自定义',
+/** 任务卡摘要用短名称；2014 的 `point-buy` 是自由购点团规，2024 的 `point-buy` 是官方购点；选项卡的完整说明留在模板里。 */
+function methodLabel(method: AbilityMethod): string {
+  if (method === 'official-point-buy') return '27点官方购点'
+  if (method === 'point-buy') return props.ruleset === '5e-2024' ? '27点官方购点' : '27点自由购点（团规）'
+  return method === 'custom' ? '自定义' : '标准数组'
 }
 /** 本步任务顺序：当前项的值变化后只沿这条顺序向后推进，最后一项停在本步。 */
 const TASK_ORDER = ['ruleset', 'level', 'ability-method'] as const
@@ -84,7 +84,7 @@ const tasks = computed<readonly SelectionTask[]>(() => [
     summary: levelSummary.value,
     ...(multiclassActive.value ? { progress: `起始职业：${primaryClassName.value}` } : {}),
   },
-  { id: 'ability-method', label: '属性生成方式', group: '属性', required: true, status: 'complete', summary: METHOD_LABELS[props.abilityMethod] },
+  { id: 'ability-method', label: '属性生成方式', group: '属性', required: true, status: 'complete', summary: methodLabel(props.abilityMethod) },
 ])
 
 const headingEl = ref<HTMLElement>()
@@ -165,7 +165,23 @@ const nextTask = computed(() => {
           属性生成方式决定第 5 步如何得到六项属性；新手建议沿用「标准数组」，无需现场计算。
         </p>
         <OptionCard title="标准数组" description="15、14、13、12、10、8；适合第一次车卡。" :state="abilityMethod === 'standard-array' ? 'selected' : 'default'" @select="$emit('method', 'standard-array')" />
-        <OptionCard title="27点购点" :description="ruleset === '5e-2024' ? '2024 官方购点：基础值 8—15，使用递增费用，总消耗不得超过27点。' : '自由调整六项属性，总消耗不得超过27点。'" :state="abilityMethod === 'point-buy' ? 'selected' : 'default'" @select="$emit('method', 'point-buy')" />
+        <OptionCard
+          title="27点购点（官方规则）"
+          :description="ruleset === '5e-2024'
+            ? '2024 官方购点：基础值 8—15，9—13 每提高 1 点花费 1 点，14 与 15 每提高 1 点花费 2 点；总消耗不得超过 27 点。'
+            : '2014 官方购点：基础值 8—15，9—13 每提高 1 点花费 1 点，14 与 15 每提高 1 点花费 2 点；总消耗不得超过 27 点。'"
+          :state="ruleset === '5e-2024'
+            ? (abilityMethod === 'point-buy' || abilityMethod === 'official-point-buy' ? 'selected' : 'default')
+            : (abilityMethod === 'official-point-buy' ? 'selected' : 'default')"
+          @select="$emit('method', ruleset === '5e-2024' ? 'point-buy' : 'official-point-buy')"
+        />
+        <OptionCard
+          v-if="ruleset === '5e-2014'"
+          title="27点自由购点（团规）"
+          description="既有团规，不是官方购点：基础值 8—20，每提高 1 点花费 1 点，总消耗不得超过 27 点。"
+          :state="abilityMethod === 'point-buy' ? 'selected' : 'default'"
+          @select="$emit('method', 'point-buy')"
+        />
         <OptionCard title="自定义" description="适合已有投骰结果或明确团规。" :state="abilityMethod === 'custom' ? 'selected' : 'default'" @select="$emit('method', 'custom')" />
       </template>
 

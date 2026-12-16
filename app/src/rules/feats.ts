@@ -9,7 +9,7 @@ import { getRulesRepository } from '@/rules/repositories'
 import { getClassLevel, getTotalLevel } from '@/rules/multiclass'
 import { isSourceEnabled } from '@/rules/source-books'
 import type { AbilityKey, AbilityScores, CharacterDraft, ManualFeatGrant, RulesetId } from '@/types/character'
-import type { ArmorTraining, ChoiceCheckpoint, FeatCategory, FeatChoiceSpec, FeatRule, RulesRepository } from '@/types/rules'
+import type { ArmorTraining, BackgroundRule, ChoiceCheckpoint, FeatCategory, FeatChoiceSpec, FeatRule, RulesRepository } from '@/types/rules'
 
 export type AbilityImprovementMode = 'single' | 'split'
 
@@ -66,6 +66,12 @@ export function manualFeatParentCheckpointId(instanceId: string): string {
   return `manual-feat-${encodeURIComponent(instanceId)}`
 }
 
+function candidateBackgroundFeatCheckpointId(background: BackgroundRule | undefined): string | undefined {
+  return background && (background.originFeatOptions?.length || (background.originFeatChoices?.count ?? 0) > 0)
+    ? `${background.id}-origin-feat`
+    : undefined
+}
+
 /** 系统／手动授予共用的父实例存活判断，避免已移除手动专长的孤立子选择继续派生。 */
 export function isFeatGrantParentActive(draft: CharacterDraft, parentCheckpointId: string, featId: string): boolean {
   if (!isSelectionCheckpointActive(draft, parentCheckpointId)) return false
@@ -73,14 +79,18 @@ export function isFeatGrantParentActive(draft: CharacterDraft, parentCheckpointI
     return (draft.manualEdits?.addedFeats ?? []).some((grant) =>
       manualFeatParentCheckpointId(grant.instanceId) === parentCheckpointId && grant.featId === featId)
   }
-  if (draft.selections.some((item) =>
+  const repository = getRulesRepository(draft.ruleset)
+  const background = draft.backgroundId ? repository.getBackground(draft.backgroundId) : undefined
+  const isCandidateBackgroundParent = parentCheckpointId === candidateBackgroundFeatCheckpointId(background)
+  if (!isCandidateBackgroundParent && draft.selections.some((item) =>
     item.checkpointId === parentCheckpointId && !item.invalidatedAt && item.optionIds.includes(featId))) return true
-  // 固定背景专长没有父选择记录，但它的子任务仍以 `<背景>-origin-feat` 作为父检查点。
-  return listFeatGrants(draft, getRulesRepository(draft.ruleset)).some((grant) =>
+  // 候选背景的子任务随实际授予生效；固定授予使用没有父选择记录的虚拟检查点。
+  return listFeatGrants(draft, repository).some((grant) =>
     grant.sourceKind === 'background'
-    && grant.checkpointId === undefined
-    && `${grant.sourceId}-origin-feat` === parentCheckpointId
-    && grant.featId === featId)
+    && grant.featId === featId
+    && (grant.checkpointId === undefined
+      ? `${grant.sourceId}-origin-feat` === parentCheckpointId
+      : isCandidateBackgroundParent && grant.checkpointId === parentCheckpointId))
 }
 
 /** 为每个手动授予实例建立隔离的子选择检查点；同一可重复专长不会共享配置。 */
@@ -371,15 +381,13 @@ export function isSelectionCheckpointActive(draft: CharacterDraft, checkpointId:
   return true
 }
 
-/** 汇总角色当前实际获得的专长（背景固定授予 + 时间线选择），用于派生、重复校验与来源解释。 */
+/** 汇总角色当前实际获得的专长，用于派生、重复校验与来源解释。 */
 export function listFeatGrants(draft: CharacterDraft, repository: RulesRepository): readonly FeatGrant[] {
   const grants: FeatGrant[] = []
   const background = draft.backgroundId ? repository.getBackground(draft.backgroundId) : undefined
+  const backgroundCheckpointId = candidateBackgroundFeatCheckpointId(background)
   if (background && isSourceEnabled(background.sourceIds, draft.enabledSourceIds, repository)) {
-    // 二选一／任选背景（G3 Q1-A）：先看玩家在 `${background.id}-origin-feat` 检查点的选择。
-    const backgroundCheckpointId = `${background.id}-origin-feat`
-    const hasCandidates = Boolean(background.originFeatOptions?.length || (background.originFeatChoices?.count ?? 0) > 0)
-    const chosen = hasCandidates
+    const chosen = backgroundCheckpointId
       ? draft.selections.find((item) => item.checkpointId === backgroundCheckpointId && !item.invalidatedAt)
       : undefined
     if (chosen) {
@@ -404,7 +412,8 @@ export function listFeatGrants(draft: CharacterDraft, repository: RulesRepositor
     }
   }
   for (const selection of draft.selections) {
-    if (selection.invalidatedAt) continue
+    // 候选背景检查点由上方背景分支统一授予。
+    if (selection.invalidatedAt || selection.checkpointId === backgroundCheckpointId) continue
     // 孤立选择（换背景／物种后残留的旧起源专长检查点）不再授予。
     if (!isSelectionCheckpointActive(draft, selection.checkpointId)) continue
     for (const optionId of selection.optionIds) {

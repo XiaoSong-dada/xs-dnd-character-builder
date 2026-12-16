@@ -13,6 +13,7 @@ import { useCharacterDraftsStore } from '@/stores/character-drafts'
 import { RulesetPreferenceService } from '@/services/ruleset-preference'
 import { addClassEntry, getClassEntries, setClassLevel, setPrimaryClassId } from '@/rules/multiclass'
 import { listSpellcastingScopes } from '@/rules/spellcasting'
+import { buildStartingEquipmentState } from '@/rules/starting-equipment'
 import { rulesRepository } from '@/rules/repository'
 import type { CharacterDraft } from '@/types/character'
 import { useCharacterBuilderPage } from '@/views/character-builder/hooks/useCharacterBuilderPage'
@@ -733,6 +734,54 @@ describe('useCharacterBuilderPage 起源步骤完成判定（B09-07）', () => {
     store.updateDraft({ languages: ['龙语', '精灵语'] })
     expect(page.originBlockers.value).toEqual([])
     expect(page.canContinue.value).toBe(true)
+  })
+})
+
+describe('useCharacterBuilderPage 最终检查与生成角色卡', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    routerReplace.mockClear()
+  })
+
+  it('2014 四级圣武士从受宠者取得幸运后，可以通过最终检查并生成角色卡', async () => {
+    const draft = makeFighterDraft({
+      id: 'test-rewarded-paladin',
+      name: '测试圣武士',
+      currentStep: 'validation',
+      targetLevel: 4,
+      classId: 'class-2014-paladin',
+      subclassId: 'subclass-2014-paladin-devotion',
+      backgroundId: 'background-2014-rewarded',
+      enabledSourceIds: ['bmt-2023-index'],
+      languages: ['龙语'],
+      baseAbilities: { str: 15, dex: 10, con: 13, int: 8, wis: 12, cha: 14 },
+      selections: [
+        { checkpointId: 'paladin-2014-skills-1', optionIds: ['skill-athletics', 'skill-religion'], confirmedAt: '' },
+        { checkpointId: 'paladin-2014-style-2', optionIds: ['style-defense'], confirmedAt: '' },
+        { checkpointId: 'paladin-2014-subclass-3', optionIds: ['subclass-2014-paladin-devotion'], confirmedAt: '' },
+        { checkpointId: 'paladin-2014-asi-4', optionIds: ['asi-str-2'], confirmedAt: '' },
+        { checkpointId: 'background-2014-rewarded-origin-feat', optionIds: ['feat-lucky'], confirmedAt: '' },
+      ],
+      startingEquipmentSelections: [
+        { groupId: 'paladin-primary', optionId: 'weapon-shield', pickedItemIds: ['longsword'] },
+        { groupId: 'paladin-secondary', optionId: 'javelins', pickedItemIds: [] },
+        { groupId: 'paladin-pack', optionId: 'priest-pack', pickedItemIds: [] },
+      ],
+      spellSelections: {
+        ...makeFighterDraft().spellSelections,
+        preparedSpellIds: ['spell-2014-bless', 'spell-2014-cure-wounds', 'spell-2014-command', 'spell-2014-shield-of-faith'],
+      },
+    })
+    const { inventory, currency } = buildStartingEquipmentState(draft, false)
+    const { page, store } = await setupPage({ ...draft, inventory, currency })
+
+    expect(page.step.value).toBe('validation')
+    expect(page.validationIssues.value.filter((issue) => issue.severity === 'error')).toEqual([])
+    expect(page.canContinue.value).toBe(true)
+    page.nextStep()
+    expect(page.step.value).toBe('sheet')
+    expect(store.activeDraft?.currentStep).toBe('sheet')
   })
 })
 
