@@ -53,6 +53,36 @@ describe('2014 ability generation', () => {
     expect(areBaseAbilitiesValid(scores, 'point-buy', '5e-2014')).toBe(true)
     expect(areBaseAbilitiesValid(scores, 'point-buy', '5e-2024')).toBe(false)
   })
+
+  it('2014 官方购点：基础值上限 15，14 与 15 每提高 1 点花 2 点', () => {
+    // 官方成本表：13→5、14→7（+2）、15→9（+2）
+    expect(pointBuyCost({ str: 13, dex: 8, con: 8, int: 8, wis: 8, cha: 8 }, '5e-2014', 'official-point-buy')).toBe(5)
+    expect(pointBuyCost({ str: 14, dex: 8, con: 8, int: 8, wis: 8, cha: 8 }, '5e-2014', 'official-point-buy')).toBe(7)
+    expect(pointBuyCost({ str: 15, dex: 8, con: 8, int: 8, wis: 8, cha: 8 }, '5e-2014', 'official-point-buy')).toBe(9)
+
+    const legal = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 }
+    expect(pointBuyCost(legal, '5e-2014', 'official-point-buy')).toBe(27)
+    expect(areBaseAbilitiesValid(legal, 'official-point-buy', '5e-2014')).toBe(true)
+
+    // 15/15/15/9/8/8 = 9×3+1 = 28，超出预算。
+    const overspent = { str: 15, dex: 15, con: 15, int: 9, wis: 8, cha: 8 }
+    expect(pointBuyCost(overspent, '5e-2014', 'official-point-buy')).toBe(28)
+    expect(areBaseAbilitiesValid(overspent, 'official-point-buy', '5e-2014')).toBe(false)
+
+    // 16 即使总花费未超 27 也超出官方基础值上限 15；按自由购点团规只花 19 点且合法。
+    const aboveMaximum = { str: 16, dex: 14, con: 13, int: 8, wis: 8, cha: 8 }
+    expect(pointBuyCost(aboveMaximum, '5e-2014', 'official-point-buy')).toBe(23)
+    expect(areBaseAbilitiesValid(aboveMaximum, 'official-point-buy', '5e-2014')).toBe(false)
+    expect(pointBuyCost(aboveMaximum, '5e-2014', 'point-buy')).toBe(19)
+    expect(areBaseAbilitiesValid(aboveMaximum, 'point-buy', '5e-2014')).toBe(true)
+
+    // 既有的 8—20 自由购点团规不受影响。
+    expect(areBaseAbilitiesValid({ str: 20, dex: 16, con: 15, int: 8, wis: 8, cha: 8 }, 'point-buy', '5e-2014')).toBe(true)
+    expect(areBaseAbilitiesValid(overspent, 'point-buy', '5e-2014')).toBe(true)
+    // 2024 仍只有官方口径：同一自由购点基础值不合法。
+    expect(areBaseAbilitiesValid(aboveMaximum, 'official-point-buy', '5e-2024')).toBe(false)
+    expect(areBaseAbilitiesValid(legal, 'official-point-buy', '5e-2024')).toBe(true)
+  })
 })
 
 /** 用固定骰值序列驱动一次掷骰；`values` 按顺序作为每个 d6 的点数。 */

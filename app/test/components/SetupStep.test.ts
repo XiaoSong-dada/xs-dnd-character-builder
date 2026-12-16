@@ -76,9 +76,9 @@ describe('SetupStep 任务式引导（参照第 4 步）', () => {
     await openTask(wrapper, 'ability-method')
     expect(wrapper.get('.setup-step__panel').text()).toContain('点底部「继续」进入第 2 步')
 
-    await optionCard(wrapper, '27点购点')!.trigger('click')
-    expect(wrapper.emitted('method')).toEqual([['point-buy']])
-    await wrapper.setProps({ draft: { ...SETUP_DRAFT, abilityMethod: 'point-buy' }, abilityMethod: 'point-buy' })
+    await optionCard(wrapper, '27点购点（官方规则）')!.trigger('click')
+    expect(wrapper.emitted('method')).toEqual([['official-point-buy']])
+    await wrapper.setProps({ draft: { ...SETUP_DRAFT, abilityMethod: 'official-point-buy' }, abilityMethod: 'official-point-buy' })
     expect(wrapper.get('[data-task-id="ability-method"]').attributes('aria-selected')).toBe('true')
   })
 
@@ -114,8 +114,35 @@ describe('SetupStep 属性生成方式选择', () => {
     expect(standard!.classes()).not.toContain('option-card--selected')
     expect(standard!.classes()).not.toContain('option-card--recommended')
 
-    const pointBuy = optionCard(wrapper, '27点购点')
-    expect(pointBuy!.classes()).toContain('option-card--selected')
+    const freePointBuy = optionCard(wrapper, '27点自由购点（团规）')
+    expect(freePointBuy!.classes()).toContain('option-card--selected')
+    expect(optionCard(wrapper, '27点购点（官方规则）')!.classes()).not.toContain('option-card--selected')
+  })
+
+  it('2014 同时提供官方购点与自由购点团规，默认既有 point-buy 仍指向团规', async () => {
+    const free = mount(SetupStep, { props: { draft: SETUP_DRAFT, abilityMethod: 'point-buy', ruleset: '5e-2014' } })
+    expect(free.get('[data-task-id="ability-method"]').text()).toContain('27点自由购点（团规）')
+    await openTask(free, 'ability-method')
+    expect(optionCard(free, '27点自由购点（团规）')!.classes()).toContain('option-card--selected')
+    expect(optionCard(free, '27点购点（官方规则）')!.classes()).not.toContain('option-card--selected')
+    expect(optionCard(free, '27点购点（官方规则）')!.text()).toContain('2014 官方购点')
+
+    const official = mount(SetupStep, { props: { draft: SETUP_DRAFT, abilityMethod: 'official-point-buy', ruleset: '5e-2014' } })
+    await openTask(official, 'ability-method')
+    expect(optionCard(official, '27点购点（官方规则）')!.classes()).toContain('option-card--selected')
+    expect(optionCard(official, '27点自由购点（团规）')!.classes()).not.toContain('option-card--selected')
+    await optionCard(official, '27点自由购点（团规）')!.trigger('click')
+    expect(official.emitted('method')).toEqual([['point-buy']])
+  })
+
+  it('选择 2014 官方购点触发 official-point-buy，任务摘要显示官方口径', async () => {
+    const wrapper = mount(SetupStep, { props: { draft: SETUP_DRAFT, abilityMethod: 'standard-array', ruleset: '5e-2014' } })
+    await openTask(wrapper, 'ability-method')
+
+    await optionCard(wrapper, '27点购点（官方规则）')!.trigger('click')
+    expect(wrapper.emitted('method')).toEqual([['official-point-buy']])
+    await wrapper.setProps({ draft: { ...SETUP_DRAFT, abilityMethod: 'official-point-buy' }, abilityMethod: 'official-point-buy' })
+    expect(wrapper.get('[data-task-id="ability-method"]').text()).toContain('27点官方购点')
   })
 
   it('选中标准数组时仅标准数组卡片带选中样式', async () => {
@@ -143,7 +170,7 @@ describe('SetupStep 规则版本选择（B09-01）', () => {
   }
 
   it('规则版本任务展示两版卡片，27 点购点说明随版本变化', async () => {
-    const wrapper = mount(SetupStep, { props: { draft: SETUP_DRAFT, abilityMethod: 'standard-array', ruleset: '5e-2024' } })
+    const wrapper = mount(SetupStep, { props: { draft: SETUP_DRAFT, abilityMethod: 'point-buy', ruleset: '5e-2024' } })
 
     expect(rulesetCard(wrapper, '2014 核心规则')).toBeTruthy()
     expect(rulesetCard(wrapper, '2024 核心规则')!.classes()).toContain('option-card--selected')
@@ -151,6 +178,9 @@ describe('SetupStep 规则版本选择（B09-01）', () => {
 
     await openTask(wrapper, 'ability-method')
     expect(optionCard(wrapper, '27点购点')!.text()).toContain('2024 官方购点')
+    // 2024 只有官方购点，不提供 2014 的自由购点团规选项。
+    expect(optionCard(wrapper, '27点自由购点（团规）')).toBeUndefined()
+    expect(wrapper.get('[data-task-id="ability-method"]').text()).toContain('27点官方购点')
   })
 
   it('选择版本触发 ruleset 事件，且不改动等级与属性方式事件', async () => {

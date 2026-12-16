@@ -94,35 +94,77 @@ export function destinyRollTotal(roll: readonly number[]): number {
   return roll.reduce((total, score) => total + score, 0)
 }
 
-interface AbilityRules {
-  readonly pointBuyMinimum: number
-  readonly pointBuyMaximum: number
-  readonly customMinimum: number
-  readonly customMaximum: number
+/** 27 点购点的两种口径：`point-buy` 为规则集既有购点（2014 自由购点团规／2024 官方购点），`official-point-buy` 为官方规则。 */
+export type PointBuyMethod = 'point-buy' | 'official-point-buy'
+
+interface PointBuyRules {
+  readonly minimum: number
+  readonly maximum: number
   pointBuyScoreCost(score: number): number
 }
 
-const ABILITY_RULES: Readonly<Record<RulesetId, AbilityRules>> = {
+const FREE_POINT_BUY_COST = (score: number): number => Math.max(0, score - 8)
+/** 官方购点成本表：8→0、9→1、10→2、11→3、12→4、13→5、14→7、15→9。 */
+const OFFICIAL_POINT_BUY_COST = (score: number): number => score <= 13
+  ? Math.max(0, score - 8)
+  : 5 + (score - 13) * 2
+
+/** 2014 自由购点团规：基础值 8—20，每提高 1 点消耗 1 点。 */
+const FREE_POINT_BUY: PointBuyRules = {
+  minimum: 8,
+  maximum: 20,
+  pointBuyScoreCost: FREE_POINT_BUY_COST,
+}
+/** 官方 27 点购点：基础值 8—15，14 与 15 每提高 1 点消耗 2 点；2014 与 2024 共用。 */
+const OFFICIAL_POINT_BUY: PointBuyRules = {
+  minimum: 8,
+  maximum: 15,
+  pointBuyScoreCost: OFFICIAL_POINT_BUY_COST,
+}
+
+/**
+ * 规则集 × 购点方式的成本表。
+ *
+ * `5e-2014` 的 `point-buy` 保留既有自由购点团规（旧草稿语义不变），
+ * `official-point-buy` 是新增的官方 27 点购点；`5e-2024` 只有官方购点，`official-point-buy` 也落到官方表。
+ */
+const POINT_BUY_RULES: Readonly<Record<RulesetId, Readonly<Partial<Record<PointBuyMethod, PointBuyRules>>>>> = {
   '5e-2014': {
-    pointBuyMinimum: 8,
-    pointBuyMaximum: 20,
-    customMinimum: 3,
-    customMaximum: 20,
-    pointBuyScoreCost: (score) => Math.max(0, score - 8),
+    'point-buy': FREE_POINT_BUY,
+    'official-point-buy': OFFICIAL_POINT_BUY,
   },
   '5e-2024': {
-    pointBuyMinimum: 8,
-    pointBuyMaximum: 15,
-    customMinimum: 3,
-    customMaximum: 20,
-    pointBuyScoreCost: (score) => score <= 13
-      ? Math.max(0, score - 8)
-      : 5 + (score - 13) * 2,
+    'point-buy': OFFICIAL_POINT_BUY,
   },
 }
 
-export function pointBuyCost(scores: AbilityScores, ruleset: RulesetId): number {
-  const rules = ABILITY_RULES[ruleset]
+interface AbilityRules {
+  readonly customMinimum: number
+  readonly customMaximum: number
+}
+
+const ABILITY_RULES: Readonly<Record<RulesetId, AbilityRules>> = {
+  '5e-2014': { customMinimum: 3, customMaximum: 20 },
+  '5e-2024': { customMinimum: 3, customMaximum: 20 },
+}
+
+/** 是否为 27 点购点方式（官方规则或 2014 自由购点团规）。 */
+export function isPointBuyMethod(method: AbilityMethod): method is PointBuyMethod {
+  return method === 'point-buy' || method === 'official-point-buy'
+}
+
+/** 取得当前规则集与购点方式对应的基础值范围与成本表。 */
+export function getPointBuyRules(ruleset: RulesetId, method: AbilityMethod = 'point-buy'): PointBuyRules {
+  const variant = isPointBuyMethod(method) ? method : 'point-buy'
+  return POINT_BUY_RULES[ruleset][variant] ?? OFFICIAL_POINT_BUY
+}
+
+export function pointBuyCost(
+  scores: AbilityScores,
+  ruleset: RulesetId,
+  method: PointBuyMethod = 'point-buy',
+): number {
+  const rules = getPointBuyRules(ruleset, method)
   return Object.values(scores).reduce((total, score) => total + rules.pointBuyScoreCost(score), 0)
 }
 
@@ -131,19 +173,20 @@ export function areBaseAbilitiesValid(
   method: AbilityMethod,
   ruleset: RulesetId,
 ): boolean {
-  const rules = ABILITY_RULES[ruleset]
   const values = Object.values(scores)
   if (method === 'standard-array') {
     return [...values].sort((a, b) => b - a).every((value, index) => value === STANDARD_ARRAY[index])
   }
-  if (method === 'point-buy') {
+  if (isPointBuyMethod(method)) {
+    const rules = getPointBuyRules(ruleset, method)
     return ABILITY_KEYS.every((key) => {
       const baseScore = scores[key]
       return Number.isInteger(baseScore)
-        && baseScore >= rules.pointBuyMinimum
-        && baseScore <= rules.pointBuyMaximum
-    }) && pointBuyCost(scores, ruleset) <= POINT_BUY_BUDGET
+        && baseScore >= rules.minimum
+        && baseScore <= rules.maximum
+    }) && pointBuyCost(scores, ruleset, method) <= POINT_BUY_BUDGET
   }
+  const rules = ABILITY_RULES[ruleset]
   return values.every((value) => value >= rules.customMinimum && value <= rules.customMaximum)
 }
 

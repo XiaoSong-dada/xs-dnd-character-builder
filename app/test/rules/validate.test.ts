@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildStartingEquipmentState } from '@/rules/starting-equipment'
 import { validateDraft } from '@/rules/validate'
-import type { CharacterDraft } from '@/types/character'
+import type { AbilityScores, CharacterDraft } from '@/types/character'
 
 function createDraft(): CharacterDraft {
   return {
@@ -157,6 +157,35 @@ describe('validateDraft', () => {
 
     expect(issues.some((issue) => issue.id === 'ability-method-invalid')).toBe(false)
     expect(issues.some((issue) => issue.id.startsWith('ability-improvement-'))).toBe(true)
+  })
+
+  it('2014 官方 27 点购点拒绝超过 15 或超支的基础值，并给出官方口径说明', () => {
+    const official = (baseAbilities: AbilityScores): CharacterDraft => ({
+      ...createDraft(),
+      targetLevel: 4,
+      abilityMethod: 'official-point-buy',
+      classId: 'class-2014-fighter',
+      backgroundId: 'background-2014-soldier',
+      raceId: 'race-2014-human',
+      name: '凯恩',
+      baseAbilities,
+    })
+
+    const legal = validateDraft(official({ str: 15, dex: 15, con: 15, int: 8, wis: 8, cha: 8 }))
+    expect(legal.some((issue) => issue.id === 'ability-method-invalid')).toBe(false)
+
+    // 16 超出官方基础值上限 15。
+    const aboveMaximum = validateDraft(official({ str: 16, dex: 14, con: 13, int: 8, wis: 8, cha: 8 })).find((issue) => issue.id === 'ability-method-invalid')
+    expect(aboveMaximum?.resolution).toContain('官方购点')
+    expect(aboveMaximum?.resolution).toContain('8—15')
+
+    // 15/15/15/9/8/8 按官方成本花 28 点，超出 27 点预算。
+    const overspent = validateDraft(official({ str: 15, dex: 15, con: 15, int: 9, wis: 8, cha: 8 })).find((issue) => issue.id === 'ability-method-invalid')
+    expect(overspent?.resolution).toContain('27点')
+
+    // 同样的 15/15/15/9/8/8 在既有自由购点团规下合法（22 点）。
+    const free = validateDraft({ ...official({ str: 15, dex: 15, con: 15, int: 9, wis: 8, cha: 8 }), abilityMethod: 'point-buy' })
+    expect(free.some((issue) => issue.id === 'ability-method-invalid')).toBe(false)
   })
 
   it('吟游诗人专精选择已熟练技能时不报未熟练错误', () => {

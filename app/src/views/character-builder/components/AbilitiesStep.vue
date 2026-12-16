@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { areBaseAbilitiesValid, areOriginAbilitiesWithinCap, DESTINY_MAX_COUNT, DESTINY_MIN_COUNT, destinyRollTotal, pointBuyCost, STANDARD_ARRAY } from '@/rules/abilities'
+import { areBaseAbilitiesValid, areOriginAbilitiesWithinCap, DESTINY_MAX_COUNT, DESTINY_MIN_COUNT, destinyRollTotal, getPointBuyRules, isPointBuyMethod, pointBuyCost, STANDARD_ARRAY } from '@/rules/abilities'
 import type { AbilityKey, AbilityMethod, AbilityScores, RulesetId } from '@/types/character'
 import type { RaceRule } from '@/types/rules'
 
@@ -30,15 +30,32 @@ const emit = defineEmits<{
 }>()
 const labels: Record<AbilityKey, string> = { str: '力量', dex: '敏捷', con: '体质', int: '智力', wis: '感知', cha: '魅力' }
 const keys: readonly AbilityKey[] = ['str', 'dex', 'con', 'int', 'wis', 'cha']
-const pointCost = computed(() => pointBuyCost(props.scores, props.ruleset ?? '5e-2014'))
+const activeRuleset = computed<RulesetId>(() => props.ruleset ?? '5e-2014')
+const pointBuyRules = computed(() => getPointBuyRules(activeRuleset.value, props.method))
+const pointCost = computed(() => isPointBuyMethod(props.method)
+  ? pointBuyCost(props.scores, activeRuleset.value, props.method)
+  : 0)
+/** 购点标题与说明随规则集和购点口径变化：2014 既有自由购点团规，官方规则两版一致。 */
+const pointBuyTitle = computed(() => activeRuleset.value === '5e-2024' || props.method === 'official-point-buy'
+  ? '27点购点（官方规则）'
+  : '27点自由购点（团规）')
+const pointBuyDescription = computed(() => {
+  if (activeRuleset.value === '5e-2024') {
+    return '官方购点：基础值 8—15，每项 9—13 花费 1 点，14 与 15 各花费 2 点；预算 27 点。这里不计背景加值与后续属性提升。'
+  }
+  if (props.method === 'official-point-buy') {
+    return '官方购点：基础值 8—15，每项 9—13 花费 1 点，14 与 15 各花费 2 点；预算 27 点。这里不计种族加成和后续属性提升，所有加成后的最终值不能超过20。'
+  }
+  return '自由购点团规：基础值从8开始，每提高1点消耗1点；27点预算只计算本页基础值，不计种族加成和后续属性提升。所有加成后的最终值不能超过20。'
+})
 const methodValid = computed(() =>
-  areBaseAbilitiesValid(props.scores, props.method, props.ruleset ?? '5e-2014')
+  areBaseAbilitiesValid(props.scores, props.method, activeRuleset.value)
   && areOriginAbilitiesWithinCap(props.scores, props.bonuses),
 )
 
 function update(key: AbilityKey, value: number): void {
-  const minimum = props.method === 'point-buy' ? 8 : 3
-  const maximum = props.method === 'point-buy' ? maximumScore(key) : 20
+  const minimum = isPointBuyMethod(props.method) ? pointBuyRules.value.minimum : 3
+  const maximum = isPointBuyMethod(props.method) ? maximumScore(key) : 20
   emit('change', { ...props.scores, [key]: Math.max(minimum, Math.min(maximum, value)) })
 }
 
@@ -55,12 +72,13 @@ function assignStandardValue(key: AbilityKey, value: number): void {
 }
 
 function minimumScore(): number {
-  return props.method === 'point-buy' ? 8 : 3
+  return isPointBuyMethod(props.method) ? pointBuyRules.value.minimum : 3
 }
 
 function maximumScore(key: AbilityKey): number {
-  if (props.method !== 'point-buy') return 20
-  return props.ruleset === '5e-2024' ? 15 : 20 - (props.bonuses[key] ?? 0)
+  if (!isPointBuyMethod(props.method)) return 20
+  // 官方购点最高 15，团规最高 20；两者都要给种族／背景加值留出最终值不超过 20 的余量。
+  return Math.min(pointBuyRules.value.maximum, 20 - (props.bonuses[key] ?? 0))
 }
 
 function canDecrease(key: AbilityKey): boolean {
@@ -69,9 +87,9 @@ function canDecrease(key: AbilityKey): boolean {
 
 function canIncrease(key: AbilityKey): boolean {
   if (props.scores[key] >= maximumScore(key)) return false
-  if (props.method !== 'point-buy') return true
+  if (!isPointBuyMethod(props.method)) return true
   const next = { ...props.scores, [key]: props.scores[key] + 1 }
-  return areBaseAbilitiesValid(next, 'point-buy', props.ruleset ?? '5e-2014')
+  return areBaseAbilitiesValid(next, props.method, activeRuleset.value)
     && areOriginAbilitiesWithinCap(next, props.bonuses)
 }
 
@@ -137,13 +155,13 @@ function formatDestinyRoll(roll: readonly number[]): string {
 
 <template>
   <section class="abilities-step">
-    <p>{{ ruleset === '5e-2024' ? '先填写基础属性；属性加值来自背景三候选分配，物种不提供加值。' : '先填写基础属性，再应用2014种族与子种族加值。职业推荐不会限制分配。' }}</p>
+    <p>{{ activeRuleset === '5e-2024' ? '先填写基础属性；属性加值来自背景三候选分配，物种不提供加值。' : '先填写基础属性，再应用2014种族与子种族加值。职业推荐不会限制分配。' }}</p>
     <aside :class="{ 'abilities-step__method--error': !methodValid }" class="abilities-step__method">
       <strong v-if="method === 'standard-array'">标准数组</strong>
-      <strong v-else-if="method === 'point-buy'">27点购点：已使用 {{ pointCost }}/27</strong>
+      <strong v-else-if="isPointBuyMethod(method)">{{ pointBuyTitle }}：已使用 {{ pointCost }}/27</strong>
       <strong v-else>自定义属性</strong>
       <span v-if="method === 'standard-array'">将 15、14、13、12、10、8 分别分配给六项基础属性；这里不包含种族加成。选择已使用的数值时，两项属性会自动交换。</span>
-      <span v-else-if="method === 'point-buy'">{{ ruleset === '5e-2024' ? '官方购点：基础值 8—15，每项 9—13 花费 1 点，14 与 15 各花费 2 点；预算 27 点。这里不计背景加值与后续属性提升。' : '基础值从8开始，每提高1点消耗1点；27点预算只计算本页基础值，不计种族加成和后续属性提升。所有加成后的最终值不能超过20。' }}</span>
+      <span v-else-if="isPointBuyMethod(method)">{{ pointBuyDescription }}</span>
       <span v-else>每项范围 3—20；自定义结果应由玩家与DM确认。</span>
     </aside>
     <fieldset v-if="flexibleAlternatives?.length" class="abilities-step__choices">

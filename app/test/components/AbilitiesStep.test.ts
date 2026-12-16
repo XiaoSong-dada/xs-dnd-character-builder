@@ -2,14 +2,15 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import AbilitiesStep from '@/views/character-builder/components/AbilitiesStep.vue'
-import type { AbilityScores } from '@/types/character'
+import type { AbilityMethod, AbilityScores, RulesetId } from '@/types/character'
 
 const scores = { str: 15, dex: 14, con: 13, int: 8, wis: 12, cha: 10 } as const
 
 function mountStep(
-  method: 'standard-array' | 'point-buy' = 'standard-array',
+  method: AbilityMethod = 'standard-array',
   pointScores: AbilityScores = scores,
   bonuses: Partial<AbilityScores> = {},
+  ruleset?: RulesetId,
 ) {
   return mount(AbilitiesStep, {
     props: {
@@ -18,6 +19,7 @@ function mountStep(
       bonuses,
       flexibleCount: 0,
       flexibleChoices: [],
+      ...(ruleset ? { ruleset } : {}),
     },
   })
 }
@@ -123,6 +125,45 @@ describe('AbilitiesStep', () => {
   it('keeps decrement enabled for a valid point-buy score above its minimum', () => {
     const wrapper = mountStep('point-buy', { str: 20, dex: 16, con: 15, int: 8, wis: 8, cha: 8 })
     expect(wrapper.get('button[aria-label="减少力量基础值"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('2014 官方购点按官方成本显示与增减，基础值上限 15', async () => {
+    const official = { str: 15, dex: 14, con: 13, int: 8, wis: 8, cha: 8 } as const
+    const wrapper = mountStep('official-point-buy', official)
+
+    expect(wrapper.text()).toContain('27点购点（官方规则）：已使用 21/27')
+    expect(wrapper.text()).toContain('官方购点：基础值 8—15')
+    // 力量已是 15，不能再加；体质 13→14 花 2 点，预算足够。
+    expect(wrapper.get('button[aria-label="增加力量基础值"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('button[aria-label="增加体质基础值"]').trigger('click')
+    expect(wrapper.emitted('change')?.[0]?.[0]).toEqual({ ...official, con: 14 })
+  })
+
+  it('2014 官方购点按官方阶梯扣费：只剩 1 点时 8→9 可加、13→14 不可加', () => {
+    // 15/14/13/13/8/8 = 9+7+5+5 = 26，剩 1 点。
+    const oneLeft = mountStep('official-point-buy', { str: 15, dex: 14, con: 13, int: 13, wis: 8, cha: 8 })
+    expect(oneLeft.text()).toContain('已使用 26/27')
+    expect(oneLeft.get('button[aria-label="增加感知基础值"]').attributes('disabled')).toBeUndefined()
+    expect(oneLeft.get('button[aria-label="增加体质基础值"]').attributes('disabled')).toBeDefined()
+
+    // 15/15/15/8/8/8 已花 27 点，任何一项都不能再加。
+    const maxed = mountStep('official-point-buy', { str: 15, dex: 15, con: 15, int: 8, wis: 8, cha: 8 })
+    expect(maxed.text()).toContain('已使用 27/27')
+    expect(maxed.get('button[aria-label="增加智力基础值"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('2014 自由购点团规保留 8—20 与每点 1 点的既有行为', () => {
+    const wrapper = mountStep('point-buy', { str: 20, dex: 16, con: 15, int: 8, wis: 8, cha: 8 })
+    expect(wrapper.text()).toContain('27点自由购点（团规）：已使用 27/27')
+    expect(wrapper.text()).toContain('自由购点团规：基础值从8开始')
+    expect(wrapper.get('button[aria-label="减少力量基础值"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('2024 购点继续使用官方规则、8—15 上限与背景加值说明', () => {
+    const wrapper = mountStep('point-buy', { str: 15, dex: 14, con: 13, int: 8, wis: 8, cha: 8 }, {}, '5e-2024')
+    expect(wrapper.text()).toContain('27点购点（官方规则）：已使用 21/27')
+    expect(wrapper.text()).toContain('不计背景加值')
+    expect(wrapper.get('button[aria-label="增加力量基础值"]').attributes('disabled')).toBeDefined()
   })
 })
 
