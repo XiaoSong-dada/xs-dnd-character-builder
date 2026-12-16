@@ -3,6 +3,14 @@ import { normalizeVersion } from '@/utils/version'
 
 export const updateNotices: readonly UpdateNotice[] = [
   {
+    version: '1.15.3',
+    title: '修复背景专长被误报重复',
+    items: [
+      '2014 与 2024 车卡中，从背景候选选定的专长只按背景来源计入一次，最终检查会正确识别这次选择。',
+      '更新后重新打开因此卡在最终检查的草稿，即可沿用原选择继续车卡。',
+    ],
+  },
+  {
     version: '1.15.2',
     title: '自定义扩展与角色卡导出',
     items: [

@@ -4,7 +4,9 @@ import { getDependencyImpact } from '@/rules/dependency'
 import { isSelectionCheckpointActive, listFeatGrants } from '@/rules/feats'
 import { getOriginStepBlockers } from '@/rules/origins'
 import { getRulesRepository } from '@/rules/repositories'
+import { getAlwaysPreparedSpellIds, getSpellFreeCastings } from '@/rules/spellcasting'
 import { buildTimeline } from '@/rules/timeline'
+import { validateDraft } from '@/rules/validate'
 import type { BackgroundRule, RulesRepository } from '@/types/rules'
 import { draft2024, selection } from '../fixtures/draft-2024'
 
@@ -596,7 +598,9 @@ describe('H1 背景任选起源专长与孤立选择过滤', () => {
       enabledSourceIds: sources,
       selections: [selection(CURRENT_CHECKPOINT, [CURRENT_FEAT])],
     })
-    expect(listFeatGrants(active, repository).some((grant) => grant.featId === CURRENT_FEAT)).toBe(true)
+    expect(listFeatGrants(active, repository)).toMatchObject([
+      { featId: CURRENT_FEAT, sourceKind: 'background', sourceId: CURRENT_BACKGROUND, checkpointId: CURRENT_CHECKPOINT },
+    ])
 
     // 换成士兵背景但旧选择仍在（模拟未经过失效流程的历史草稿）。
     const stale = { ...active, backgroundId: 'background-2024-soldier' }
@@ -679,21 +683,96 @@ describe('H4 2024 任选背景接线', () => {
     }
   })
 
-  it('两条背景的选择均可授予并按所选生效', () => {
-    const driftDweller = draft2024({
-      backgroundId: 'background-2024-tp-druskenvald-dweller',
+  it.each([
+    ['background-2024-tp-druskenvald-dweller', 'feat-2024-tp-memory-hunger'],
+    ['background-2024-tp-mythos-investigator', 'feat-2024-tough'],
+    ['background-2024-tp-mythos-investigator', 'feat-2024-skilled'],
+  ])('%s 的一条 %s 选择只授予一次', (backgroundId, featId) => {
+    const checkpointId = `${backgroundId}-origin-feat`
+    const draft = draft2024({
+      backgroundId,
       enabledSourceIds: allSources,
-      selections: [selection('background-2024-tp-druskenvald-dweller-origin-feat', ['feat-2024-tp-memory-hunger'])],
+      selections: [selection(checkpointId, [featId])],
     })
-    expect(listFeatGrants(driftDweller, repository).filter((grant) => grant.sourceKind === 'background').map((grant) => grant.featId))
-      .toEqual(['feat-2024-tp-memory-hunger'])
-
-    const mythos = draft2024({
-      backgroundId: 'background-2024-tp-mythos-investigator',
-      enabledSourceIds: allSources,
-      selections: [selection('background-2024-tp-mythos-investigator-origin-feat', ['feat-2024-tough'])],
-    })
-    expect(listFeatGrants(mythos, repository).filter((grant) => grant.sourceKind === 'background').map((grant) => grant.featId))
-      .toEqual(['feat-2024-tough'])
+    expect(listFeatGrants(draft, repository)).toMatchObject([
+      { featId, sourceKind: 'background', sourceId: backgroundId, checkpointId },
+    ])
+    expect(validateDraft(draft).map((issue) => issue.id)).not.toContain(`feat-duplicate-${featId}`)
   })
+})
+
+describe('2014 受难者自选专长授予', () => {
+  const repository = getRulesRepository('5e-2014')
+  const backgroundId = 'background-2014-ruined'
+  const checkpointId = `${backgroundId}-origin-feat`
+  const classCheckpointId = 'fighter-2014-asi-4'
+  const draft = draft2024({
+    ruleset: '5e-2014',
+    classId: 'class-2014-fighter',
+    backgroundId,
+    enabledSourceIds: ['bmt-2023-index'],
+    selections: [selection(checkpointId, ['feat-alert'])],
+  })
+  const backgroundGrant = { featId: 'feat-alert', sourceKind: 'background', sourceId: backgroundId, checkpointId }
+
+  it('一条警觉选择只产生背景授予，最终校验没有重复错误', () => {
+    expect(listFeatGrants(draft, repository)).toMatchObject([backgroundGrant])
+    expect(validateDraft(draft).map((issue) => issue.id)).not.toContain('feat-duplicate-feat-alert')
+  })
+
+  it('来源关闭或换背景时停止授予，重新开启来源时恢复同一条选择', () => {
+    const sourceDisabled = { ...draft, enabledSourceIds: [] }
+    expect(listFeatGrants(sourceDisabled, repository)).toEqual([])
+    expect(listFeatGrants({ ...sourceDisabled, enabledSourceIds: draft.enabledSourceIds }, repository))
+      .toMatchObject([backgroundGrant])
+    expect(listFeatGrants({ ...draft, backgroundId: 'background-2014-soldier' }, repository)).toEqual([])
+  })
+
+  it('导入同一背景节点的多条记录时采用首条未失效选择，保留独立职业授予及查重', () => {
+    const imported = {
+      ...draft,
+      selections: [
+        { ...selection(checkpointId, ['feat-tough']), invalidatedAt: '2026-09-12T00:00:00.000Z' },
+        ...draft.selections,
+        selection(checkpointId, ['feat-tough']),
+        selection(classCheckpointId, ['feat-alert']),
+      ],
+    }
+    expect(listFeatGrants(imported, repository)).toMatchObject([
+      backgroundGrant,
+      { featId: 'feat-alert', sourceKind: 'class', checkpointId: classCheckpointId },
+    ])
+    const duplicate = validateDraft(imported).find((issue) => issue.id === 'feat-duplicate-feat-alert')
+    expect(duplicate).toMatchObject({ severity: 'error' })
+    expect(duplicate?.message).toContain('受难者')
+    expect(duplicate?.message).toContain('4级')
+  })
+})
+
+it('仪式专家的魔法学徒子选择仅在该专长为首条有效背景记录时授予法术', () => {
+  const backgroundId = 'background-2024-tp-vtm-ritualist'
+  const checkpointId = `${backgroundId}-origin-feat`
+  const magicInitiate = 'feat-2024-magic-initiate'
+  const shield = 'spell-2024-shield'
+  const thinBloodedSelection = selection(checkpointId, ['feat-2024-tp-thin-blooded'])
+  const magicInitiateSelection = selection(checkpointId, [magicInitiate])
+  const childSelections = [
+    selection(`feat-child:${checkpointId}:${magicInitiate}:ability`, ['feat-bonus-int-1']),
+    selection(`feat-child:${checkpointId}:${magicInitiate}:spell`, [shield]),
+  ]
+  const magicInitiateFirst = draft2024({
+    backgroundId,
+    enabledSourceIds: ['source-2024-tp-vtm'],
+    selections: [magicInitiateSelection, thinBloodedSelection, ...childSelections],
+  })
+  const thinBloodedFirst = {
+    ...magicInitiateFirst,
+    selections: [thinBloodedSelection, magicInitiateSelection, ...childSelections],
+  }
+
+  expect(getAlwaysPreparedSpellIds(magicInitiateFirst)).toContain(shield)
+  expect(getSpellFreeCastings(magicInitiateFirst).find((grant) => grant.spellId === shield))
+    .toMatchObject({ count: 1, recovery: 'long-rest', ability: 'int' })
+  expect.soft(getAlwaysPreparedSpellIds(thinBloodedFirst)).not.toContain(shield)
+  expect.soft(getSpellFreeCastings(thinBloodedFirst).some((grant) => grant.spellId === shield)).toBe(false)
 })
