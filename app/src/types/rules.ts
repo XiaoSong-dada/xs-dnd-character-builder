@@ -593,6 +593,7 @@ export interface RaceRule {
   readonly naturalArmor?: { readonly base: number; readonly addsDexterity: boolean; readonly forbidsArmor?: boolean; readonly requiresUnarmored?: boolean }
   readonly choices?: readonly (ChoiceCheckpoint & { readonly grantsSkillProficiency?: boolean; readonly grantsToolProficiency?: boolean; readonly defaultOptionIds?: readonly string[]; readonly grantsDamageResistance?: Readonly<Record<string, string>> })[]
   readonly chosenCantripCheckpointId?: string
+  readonly spellcastingAbility?: AbilityKey
   readonly id: string
   readonly ruleset: RulesetId
   readonly name: string

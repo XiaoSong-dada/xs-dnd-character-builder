@@ -997,6 +997,7 @@ export function getSpeciesSpellAbility(
   selections: readonly ChoiceSelection[],
   draft?: CharacterDraft,
 ): AbilityKey | undefined {
+  if (race.spellcastingAbility) return race.spellcastingAbility
   const records = selections.filter((item) => !item.invalidatedAt && item.checkpointId === `${race.id}-spellcasting-ability`)
   if (records.length !== 1) return undefined
   const selection = records[0]
