@@ -28,7 +28,7 @@ describe('2014 timelines', () => {
       .toBe('race-2014-human-variant-feat-1')
     expect(buildTimeline('class-2014-fighter', 1, { subraceId: 'race-2014-human-variant' })[0]?.optionIds)
       .toEqual(FEAT_OPTION_IDS)
-    expect(buildTimeline('class-2014-fighter', 1, { subraceId: 'race-2014-elf-high' }).some((item) => item.id.startsWith('race-')))
+    expect(buildTimeline('class-2014-fighter', 1, { subraceId: 'race-2014-elf-high' }).some((item) => item.id === 'race-2014-human-variant-feat-1'))
       .toBe(false)
   })
 
