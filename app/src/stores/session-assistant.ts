@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 
 import { useCharacterDraftsStore } from '@/stores/character-drafts'
 
-const STORAGE_KEY = 'dnd-session-assistant:view:v1'
+import { SESSION_VIEW_KEY as STORAGE_KEY } from '@/services/session-state-storage'
 
 interface PersistedView {
   readonly selectedDraftId?: string
@@ -43,6 +43,10 @@ export const useSessionAssistantStore = defineStore('session-assistant', () => {
       ? draftsStore.drafts.find((draft) => draft.id === selectedDraftId.value)
       : undefined,
   )
+
+  watch(selectedDraft, (draft) => {
+    if (!draft && selectedDraftId.value) clearSelectedDraft()
+  }, { flush: 'sync' })
 
   watch([selectedDraftId, activeTab], () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({

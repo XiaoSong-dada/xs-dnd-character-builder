@@ -1,6 +1,8 @@
 import type { SessionState } from '@/types/session-state'
 
-const STORAGE_KEY = 'dnd-session-assistant:states:v1'
+export const SESSION_STATES_KEY = 'dnd-session-assistant:states:v1'
+export const SESSION_VIEW_KEY = 'dnd-session-assistant:view:v1'
+const STORAGE_KEY = SESSION_STATES_KEY
 
 function isSessionState(value: unknown): value is SessionState {
   if (!value || typeof value !== 'object') return false

@@ -44,6 +44,7 @@ const {
   derivedSummary,
   validationIssues,
   completion,
+  deleteError,
   importError,
   importNotice,
   missingExportContent,
@@ -200,6 +201,7 @@ function updateMethod(value: AbilityMethod): void {
 <template>
   <UiNotice v-if="workshopReturnNotice && !activeDraft" tone="warning" title="无法恢复草稿">{{ workshopReturnNotice }}</UiNotice>
   <UiNotice v-if="importError && !activeDraft" tone="error" title="导入失败">{{ importError }}</UiNotice>
+  <UiNotice v-if="deleteError" tone="error" title="删除角色失败">{{ deleteError }}</UiNotice>
   <StartPanel
     v-if="!activeDraft"
     :drafts="drafts"

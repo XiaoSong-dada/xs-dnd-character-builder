@@ -9,7 +9,8 @@ import type {
   LineageHistoryEntry,
   SpellSelections,
 } from '@/types/character'
-import { STORAGE_KEY, PREVIOUS_DRAFT_KEYS, readDraftArray, loadLegacyDrafts } from '@/services/draft-records'
+import { SESSION_STATES_KEY, SESSION_VIEW_KEY } from '@/services/session-state-storage'
+import { draftCandidates, STORAGE_KEY, PREVIOUS_DRAFT_KEYS, readDraftArray, loadLegacyDrafts } from '@/services/draft-records'
 import type { ClassSpellSelections } from '@/types/multiclass'
 import { EMPTY_CURRENCY } from '@/rules/starting-equipment'
 import { inferEnabledSourceIds, normalizeEnabledSourceIds } from '@/rules/source-books'
@@ -432,15 +433,62 @@ export const DraftStorageService = {
     }
     quarantineRejected(rejected)
     const seenIds = new Set(current.map((draft) => draft.id))
-    const migrated = [
-      ...PREVIOUS_DRAFT_KEYS.flatMap((key) => readDraftArray(key).map(migrateDraftToV10))
-    ]
-      .filter((draft): draft is CharacterDraft => {
-        if (!draft || seenIds.has(draft.id)) return false
+    // 已保存的 v10 ID 本身就是迁移成功的标记，旧副本不再参与转换。
+    for (const entry of draftCandidates(seenIds, PREVIOUS_DRAFT_KEYS)) {
+      const draft = migrateDraftToV10(entry)
+      if (draft) {
         seenIds.add(draft.id)
-        return true
-      })
-    return [...current, ...migrated]
+        current.push(draft)
+      }
+    }
+    return current
+  },
+  remove(id: string, drafts: readonly CharacterDraft[]): string[] {
+    const removedMedia = new Set<string>()
+    const retainedMedia = new Set<string>()
+    function collectMedia(record: unknown): void {
+      if (!record || typeof record !== 'object') return
+      const draft = record as Partial<CharacterDraft>
+      const ids = draft.id === id ? removedMedia : retainedMedia
+      for (const ref of [draft.media?.avatar, draft.media?.portrait]) {
+        if (typeof ref?.mediaId === 'string' && ref.mediaId) ids.add(ref.mediaId)
+      }
+    }
+    // 同时保护尚未自动保存的修改和被新版覆盖的历史引用。
+    drafts.forEach(collectMedia)
+
+    // 只过滤目标记录，避免规范化重写其他角色或丢失无法解析的字段。
+    const changes: { key: string; before: string; after: string }[] = []
+    for (const key of [...PREVIOUS_DRAFT_KEYS, SESSION_STATES_KEY, SESSION_VIEW_KEY, STORAGE_KEY]) {
+      const before = localStorage.getItem(key)
+      if (before === null) continue
+      const data: unknown = JSON.parse(before)
+      if (key === SESSION_VIEW_KEY) {
+        if (data && typeof data === 'object' && 'selectedDraftId' in data && data.selectedDraftId === id) {
+          changes.push({ key, before, after: JSON.stringify({ ...data, selectedDraftId: undefined, activeTab: 'overview' }) })
+        }
+        continue
+      }
+      if (!Array.isArray(data)) throw new Error('角色存储格式异常')
+      if (key !== SESSION_STATES_KEY) data.forEach(collectMedia)
+      const field = key === SESSION_STATES_KEY ? 'draftId' : 'id'
+      const remaining = data.filter(item => item?.[field] !== id)
+      if (remaining.length !== data.length) changes.push({ key, before, after: JSON.stringify(remaining) })
+    }
+
+    // localStorage 不支持跨键事务。先准备全部变更，最后提交当前键。
+    const written: typeof changes = []
+    try {
+      for (const change of changes) {
+        localStorage.setItem(change.key, change.after)
+        written.push(change)
+      }
+    } catch (error) {
+      for (const change of written.reverse()) localStorage.setItem(change.key, change.before)
+      throw error
+    }
+    pendingRejections = pendingRejections.filter(item => !(item && typeof item === 'object' && 'id' in item && item.id === id))
+    return [...removedMedia].filter(key => !retainedMedia.has(key))
   },
   loadLegacy(): readonly LegacyDraftRecord[] {
     return loadLegacyDrafts()

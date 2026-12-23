@@ -106,6 +106,7 @@ export function useCharacterBuilderPage() {
   const store = useCharacterDraftsStore()
   const { drafts, legacyDrafts, activeDraft, derivedSummary, validationIssues, completion } = storeToRefs(store)
   const lineageTransformation = useLineageTransformation(activeDraft, store.updateDraft)
+  const deleteError = ref('')
   const importError = ref('')
   const importNotice = ref('')
   const workshopReturnNotice = ref('')
@@ -335,7 +336,11 @@ export function useCharacterBuilderPage() {
 
   function deleteDraft(id: string): void {
     const deletingActiveDraft = store.activeDraftId === id
-    if (!store.deleteDraft(id)) return
+    deleteError.value = ''
+    if (!store.deleteDraft(id)) {
+      deleteError.value = '请检查浏览器本地存储是否可用，刷新页面后重试。'
+      return
+    }
     if (deletingActiveDraft) void router.replace({ name: 'character-builder', query: embedQuery() })
   }
 
@@ -1339,6 +1344,7 @@ export function useCharacterBuilderPage() {
     derivedSummary,
     validationIssues,
     completion,
+    deleteError,
     importError,
     importNotice,
     exportingFormat,

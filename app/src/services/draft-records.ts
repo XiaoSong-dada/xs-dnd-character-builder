@@ -43,27 +43,34 @@ export function loadLegacyDrafts(): readonly LegacyDraftRecord[] {
 
 export type DraftSummary = Pick<CharacterDraft, 'id' | 'name' | 'ruleset' | 'targetLevel' | 'currentStep' | 'media'>
 
-export function loadDraftSummaries(): readonly DraftSummary[] {
-  const summaries = new Map<string, DraftSummary>()
-  for (const key of [STORAGE_KEY, ...PREVIOUS_DRAFT_KEYS]) {
+// 首页与完整加载均按当前键优先、历史键从新到旧的顺序读取。
+export function* draftCandidates(seen: Pick<ReadonlySet<string>, 'has'>, keys: readonly string[]) {
+  for (const key of keys) {
     for (const value of readDraftArray(key)) {
       if (!value || typeof value !== 'object') continue
       const draft = value as Partial<CharacterDraft>
-      if (typeof draft.id !== 'string' || !draft.id || summaries.has(draft.id)) continue
-      const version = draft.schemaVersion
-      if (!Number.isInteger(version) || version === undefined || version < 2 || version > 10) continue
-      const ruleset = version < 8 ? '5e-2014' : draft.ruleset
-      if (!isRulesetId(ruleset)) continue
-      const avatar = draft.media?.avatar
-      summaries.set(draft.id, {
-        id: draft.id,
-        name: typeof draft.name === 'string' ? draft.name : '',
-        ruleset,
-        targetLevel: typeof draft.targetLevel === 'number' ? draft.targetLevel : 1,
-        currentStep: draft.currentStep ?? 'setup',
-        media: avatar && typeof avatar.mediaId === 'string' ? { avatar } : undefined,
-      })
+      if (typeof draft.id === 'string' && draft.id && !seen.has(draft.id)) yield draft
     }
+  }
+}
+
+export function loadDraftSummaries(): readonly DraftSummary[] {
+  const summaries = new Map<string, DraftSummary>()
+  for (const draft of draftCandidates(summaries, [STORAGE_KEY, ...PREVIOUS_DRAFT_KEYS])) {
+    if (!draft.id) continue
+    const version = draft.schemaVersion
+    if (!Number.isInteger(version) || version === undefined || version < 2 || version > 10) continue
+    const ruleset = version < 8 ? '5e-2014' : draft.ruleset
+    if (!isRulesetId(ruleset)) continue
+    const avatar = draft.media?.avatar
+    summaries.set(draft.id, {
+      id: draft.id,
+      name: typeof draft.name === 'string' ? draft.name : '',
+      ruleset,
+      targetLevel: typeof draft.targetLevel === 'number' ? draft.targetLevel : 1,
+      currentStep: draft.currentStep ?? 'setup',
+      media: avatar && typeof avatar.mediaId === 'string' ? { avatar } : undefined,
+    })
   }
   return [...summaries.values()]
 }

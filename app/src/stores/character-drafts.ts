@@ -117,7 +117,17 @@ export const useCharacterDraftsStore = defineStore('character-drafts', () => {
     return Math.round(checks.filter(Boolean).length * 100 / checks.length)
   })
 
-  watch(drafts, (value) => DraftStorageService.saveAll(value), { deep: true })
+  // 删除已经按 ID 写入存储，避免自动保存再次覆盖其余角色的原始记录。
+  const removedIds = new Set<string>()
+  watch(() => drafts.value.slice(), (value, previous) => {
+    if (removedIds.size) {
+      const retained = previous.filter(draft => !removedIds.has(draft.id))
+      removedIds.clear()
+      // 同一轮还有创建或更新时，仍需保存这些修改。
+      if (retained.length === value.length && retained.every((draft, i) => draft === value[i])) return
+    }
+    DraftStorageService.saveAll(value)
+  }, { deep: true })
 
   function createDraft(ruleset?: RulesetId): CharacterDraft {
     const draft = createCharacterDraft(ruleset ?? resolveInitialRuleset().ruleset)
@@ -158,11 +168,16 @@ export const useCharacterDraftsStore = defineStore('character-drafts', () => {
   }
 
   function deleteDraft(id: string): boolean {
-    const index = drafts.value.findIndex((draft) => draft.id === id)
-    if (index < 0) return false
-    const mediaIds = CharacterPackageService.mediaIds(drafts.value[index]?.media)
-    drafts.value.splice(index, 1)
-    void CharacterMediaStorageService.removeMany(mediaIds).catch(() => undefined)
+    if (!drafts.value.some(draft => draft.id === id)) return false
+    let mediaIds: string[]
+    try {
+      mediaIds = DraftStorageService.remove(id, drafts.value)
+    } catch {
+      return false
+    }
+    removedIds.add(id)
+    drafts.value = drafts.value.filter(draft => draft.id !== id)
+    if (mediaIds.length) void CharacterMediaStorageService.removeMany(mediaIds).catch(() => undefined)
     if (activeDraftId.value === id) activeDraftId.value = undefined
     return true
   }

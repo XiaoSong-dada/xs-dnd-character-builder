@@ -583,6 +583,7 @@ src/stores/character-drafts.ts
 
 src/stores/session-assistant.ts（跑团助手视图状态：选中角色 id + 当前页签，localStorage 持久化）
   -> src/stores/character-drafts.ts（草稿存在性校验，回退列表）
+  -> src/services/session-state-storage.ts（共享视图存储键）
 
 src/stores/update-notice.ts（全站公告开关、启动幂等与手动回看）
   -> src/config/site.ts
@@ -668,6 +669,8 @@ src/features/character-export/build-export-data.ts
   （唯一导出模型：身份、属性、战斗、攻击、物品、钱币、特性与选择、资源、法术、人物资料与诊断；名称与选项按 draft.ruleset 解析）
 
 src/services/draft-storage.ts
+  -> src/services/draft-records.ts（首页与完整加载共用候选记录顺序，已迁移 ID 跳过旧副本）
+  -> src/services/session-state-storage.ts（按角色 ID 删除各版草稿、跑团状态和选中记录，写入失败时尝试回滚）
   -> src/rules/{manual-edits,starting-equipment}（EMPTY_CURRENCY）⚠️ starting-equipment 为既有越权点
   -> src/types/character
 
