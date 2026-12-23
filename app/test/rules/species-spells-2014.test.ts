@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { rulesRepository } from '@/rules/repository'
-import { getAlwaysPreparedSpellIds, getEffectiveSelectedSpellIds, getSpeciesSpellAbility, getSpeciesSpellcastingProfiles, getSpellFreeCastings } from '@/rules/spellcasting'
+import { getAlwaysPreparedSpellIds, getEffectiveSelectedSpellIds, getRequiredCantripCount, getSpellcastingConfig, getSpeciesSpellAbility, getSpeciesSpellcastingProfiles, getSpellFreeCastings } from '@/rules/spellcasting'
 import { deriveCharacter } from '@/rules/derive'
 import { EMPTY_MANUAL_EDITS } from '@/rules/manual-edits'
 import { buildCharacterExportModel } from '@/features/character-export/build-export-data'
@@ -29,6 +29,38 @@ const draftFor = (targetLevel = 5) => draft2024({
   ruleset: '5e-2014', classId: 'class-2014-fighter', targetLevel, raceId: race.id,
   enabledSourceIds: ['erftlw-2019-index'],
   selections: [selection(`${race.id}-spellcasting-ability`, ['spell-ability-wis'])],
+})
+
+describe('2014 高等精灵戏法', () => {
+  const checkpointId = 'race-2014-elf-high-cantrip'
+  const cantripId = 'spell-2014-chill-touch'
+  const draft = draft2024({
+    ruleset: '5e-2014', classId: 'class-2014-wizard', targetLevel: 5,
+    raceId: 'race-2014-elf', subraceId: 'race-2014-elf-high',
+    selections: [selection(checkpointId, [cantripId])],
+    spellSelections: { ...draft2024().spellSelections, cantripIds: ['spell-2014-fire-bolt', 'spell-2014-mage-hand', 'spell-2014-minor-illusion', 'spell-2014-prestidigitation'] },
+  })
+
+  it('额外戏法使用智力，不占五级法师的四个戏法名额', () => {
+    const checkpoint = buildTimeline(draft.classId!, 5, { ruleset: draft.ruleset, raceId: draft.raceId, subraceId: draft.subraceId, enabledSourceIds: draft.enabledSourceIds }).find((item) => item.id === checkpointId)
+    expect(checkpoint).toMatchObject({ required: true, minSelections: 1, maxSelections: 1 })
+    expect(checkpoint?.optionIds).toContain(cantripId)
+    expect(checkpoint?.optionIds.every((id) => {
+      const spell = rulesRepository.getSpell(id)
+      return spell?.level === 0 && spell.classIds.includes('class-2014-wizard')
+    })).toBe(true)
+    expect(getRequiredCantripCount(draft, getSpellcastingConfig(draft)!)).toBe(4)
+    expect(getEffectiveSelectedSpellIds(draft)).toHaveLength(5)
+    expect(getSpeciesSpellcastingProfiles(draft)).toContainEqual(expect.objectContaining({ ability: 'int', spellIds: [cantripId] }))
+  })
+
+  it('非施法职业也获得戏法，换血统或非法选择后不再授予', () => {
+    const fighter = { ...draft, classId: 'class-2014-fighter', spellSelections: draft2024().spellSelections }
+    expect(getAlwaysPreparedSpellIds(fighter)).toContain(cantripId)
+    expect(getAlwaysPreparedSpellIds({ ...fighter, subraceId: 'race-2014-elf-wood' })).not.toContain(cantripId)
+    expect(getAlwaysPreparedSpellIds({ ...fighter, selections: [selection(checkpointId, ['spell-2014-druidcraft'])] })).toEqual([])
+    expect(buildCharacterExportModel(fighter, deriveCharacter(fighter)).spellcasting?.spells).toHaveLength(1)
+  })
 })
 
 describe('2014 种族法术接入契约', () => {
