@@ -1,8 +1,11 @@
+import { hemocraftAbility } from '@/rules/hemocraft'
+import { proficiencyBonus } from '@/rules/derive'
 import { getRulesRepository } from '@/rules/repositories'
-import { getClassLevel } from '@/rules/multiclass'
+import { getClassLevel, getTotalLevel } from '@/rules/multiclass'
 import { getDicePoolCount, getDicePoolDie, getResourceMax, getResourceRecovery } from '@/rules/resources'
 import { getSpellFreeCastings } from '@/rules/spellcasting'
 import { getEffectiveSpeciesFeatures } from '@/rules/origins'
+import { listActiveFeats } from '@/rules/feats'
 import { listCharacterFeatures } from '@/rules/multiclass-features'
 import type { AbilityKey, CharacterDraft } from '@/types/character'
 import type { ClassFeature, ClassResource, RulesRepository, SubclassFeature } from '@/types/rules'
@@ -90,6 +93,10 @@ export function getShortRestExhaustionReduction(
     .reduce((max, feature) => Math.max(max, feature.shortRestExhaustionReduction ?? 0), 0)
 }
 
+export function clearsExhaustionOnLongRest(draft: CharacterDraft): boolean {
+  return listCharacterFeatures(draft).some(feature => 'clearsExhaustionOnLongRest' in feature && feature.clearsExhaustionOnLongRest)
+}
+
 /** 枚举当前角色的可消耗资源（上限为 0 的不进入列表）。 */
 export function listSessionResources(
   draft: CharacterDraft,
@@ -97,7 +104,16 @@ export function listSessionResources(
   repository: RulesRepository = getRulesRepository(draft.ruleset),
 ): readonly SessionResource[] {
   const speciesFeatures = getEffectiveSpeciesFeatures(draft, repository)
-    .map((feature) => ({ ...feature, dicePool: undefined }))
+    .map((feature) => {
+      if (feature.id === 'species-2024-efa-shifter-shifting' && feature.resource
+        && listActiveFeats(draft, repository).some(f => f.id === 'feat-2024-tp-ee-superior-shifting')) {
+        const maxByLevel = feature.resource.maxByLevel?.map(value => value + 1)
+        return { ...feature, dicePool: undefined, resource: {
+          ...feature.resource, maxByLevel, recovery: 'short-rest' as const, shortRestRecovery: 1,
+        } }
+      }
+      return { ...feature, dicePool: undefined }
+    })
   const features = [...grantedFeatures(draft, repository), ...speciesFeatures]
 
   const resources: { resource: SessionResource; source?: string }[] = []
@@ -113,7 +129,7 @@ export function listSessionResources(
     const level = classId ? getClassLevel(draft, classId) || draft.targetLevel : draft.targetLevel
     const count = feature.resource
       ? getResourceMax(feature.resource, level, feature.resource.maxFromAbility
-        ? abilityModifierOf(modifiers, feature.resource.maxFromAbility.ability)
+        ? abilityModifierOf(modifiers, classId === 'class-2014-blood-hunter' ? hemocraftAbility(draft) : feature.resource.maxFromAbility.ability)
         : feature.resource.abilityBonus ? abilityModifierOf(modifiers, feature.resource.abilityBonus) : 0)
       : 0
     const poolCount = feature.dicePool ? getDicePoolCount(feature.dicePool, level) : 0
@@ -121,7 +137,12 @@ export function listSessionResources(
     // 只把「可消耗」的条目纳入结算：资源本身，或 recovery 不为 none 的骰池。
     const isConsumablePool = Boolean(feature.dicePool && feature.dicePool.recovery && feature.dicePool.recovery !== 'none')
     if (!feature.resource && !isConsumablePool) continue
-    const max = feature.resource ? count : poolCount
+    const bonusBlood = feature.id === 'kindred-2024-class-blood' && listActiveFeats(draft, repository).some(f => f.id === 'feat-2024-tp-vtm-boon-of-generations') ? 5 : 0
+    const proficiency = feature.resource?.usesProficiencyBonus
+    const proficiencyRule = typeof proficiency === 'object' ? proficiency : undefined
+    const max = proficiency && level >= (proficiencyRule?.fromClassLevel ?? 1)
+      ? Math.ceil(proficiencyBonus(getTotalLevel(draft) || draft.targetLevel) / (proficiencyRule?.divisor ?? 1))
+      : feature.resource ? count + bonusBlood : poolCount
     if (max <= 0) continue
     seen.add(feature.id)
     const shortRestRecovery = feature.resource?.shortRestRecovery ?? feature.dicePool?.shortRestRecovery
@@ -140,6 +161,14 @@ export function listSessionResources(
       source: classId ? repository.getClass(classId)?.name : undefined,
     })
   }
+  const feral = 'invocation-2014-feral-transformation'
+  const warlockLevel = getClassLevel(draft, 'class-2014-warlock')
+  if (draft.ruleset === '5e-2014' && warlockLevel >= 7 && draft.enabledSourceIds.includes('tp-humblewood-tales-index')
+    && draft.selections.some(s => !s.invalidatedAt && s.optionIds.includes(feral)
+      && repository.getClass('class-2014-warlock')?.checkpoints.some(cp => cp.id === s.checkpointId
+        && cp.level <= warlockLevel && cp.optionIds.includes(feral)))) {
+    resources.push({ resource: { id: feral, name: '野性转化', max: 1, recovery: 'long-rest', unit: '次', dice: false } })
+  }
   // 免费施法（专长／物种／职业与子职特性／选项）：复用同一已用计数与休息回充管道。
   for (const grant of getSpellFreeCastings(draft, repository)) {
     const key = `${grant.sourceId}:${grant.spellId}`
@@ -157,6 +186,7 @@ export function listSessionResources(
         dice: false,
         spellId: grant.spellId,
         ...(grant.castingLevel === undefined ? {} : { castingLevel: grant.castingLevel }),
+        ...(grant.shortRestRecovery === undefined ? {} : { shortRestRecovery: grant.shortRestRecovery }),
       },
     })
   }

@@ -9,12 +9,13 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import UiNotice from '@/components/ui/UiNotice.vue'
 import { SKILL_IDS } from '@/rules/derive'
 import { getFeatPool } from '@/rules/feats'
-import { getLanguageOptions, getRequiredLanguageCount } from '@/rules/languages'
+import { getLanguageOptionsForDraft, getLanguageSelectionIssue, getOccultistRareLanguageAllowance, getRequiredLanguageCount } from '@/rules/languages'
 import { getBackgroundRecommendationReason, getRaceRecommendationReason, sortByClassRecommendation } from '@/rules/recommend'
 import { useRulesRepository } from '@/hooks/useRulesRepository'
 import { isSourceEnabled } from '@/rules/source-books'
 import { getSpeciesLegacyBenefits } from '@/rules/species-legacy'
 import type { AbilityKey, ChoiceSelection, LineageHistoryEntry, RulesetId } from '@/types/character'
+import type { MulticlassState } from '@/types/multiclass'
 import type { BackgroundRule, FeatRule } from '@/types/rules'
 import SelectionTaskNavigator from '@/views/character-builder/components/SelectionTaskNavigator.vue'
 import { useSelectionTaskFlow } from '@/views/character-builder/hooks/useSelectionTaskFlow'
@@ -23,6 +24,9 @@ import type { SelectionTask, SelectionTaskFocusHandle } from '@/views/character-
 const props = withDefaults(defineProps<{
   ruleset?: RulesetId
   classId?: string
+  subclassId?: string
+  targetLevel?: number
+  multiclass?: MulticlassState
   raceId?: string
   subraceId?: string
   backgroundId?: string
@@ -33,13 +37,14 @@ const props = withDefaults(defineProps<{
   raceToolChoices?: readonly string[]
   lineageHistory?: readonly LineageHistoryEntry[]
   backgroundToolIds?: readonly string[]
+  backgroundSkillIds?: readonly string[]
   enabledSourceIds?: readonly string[]
   sizeChoice?: 'small' | 'medium'
   backgroundAbilities?: Readonly<Partial<Record<AbilityKey, number>>>
   selections?: readonly ChoiceSelection[]
   blockers?: readonly { readonly id: string; readonly message: string; readonly resolution: string }[]
 }>(), {
-  raceSkillChoices: () => [], backgroundToolIds: () => [], selections: () => [], ruleset: '5e-2014', blockers: () => [],
+  raceSkillChoices: () => [], backgroundToolIds: () => [], backgroundSkillIds: () => [], selections: () => [], ruleset: '5e-2014', blockers: () => [],
 })
 
 const emit = defineEmits<{
@@ -52,6 +57,7 @@ const emit = defineEmits<{
   raceTool: [id: string | undefined]
   raceTools: [ids: readonly string[]]
   backgroundTools: [ids: readonly string[]]
+  backgroundSkills: [ids: readonly string[]]
   size: [size: 'small' | 'medium']
   backgroundAbilities: [allocation: Readonly<Partial<Record<AbilityKey, number>>>]
   backgroundFeat: [checkpointId: string, optionIds: readonly string[]]
@@ -105,8 +111,12 @@ const visibleBackgrounds = computed(() => {
 })
 const variants = computed(() => props.backgroundId ? repository.value.backgrounds.filter((item) => item.parentBackgroundId === props.backgroundId && isSourceEnabled(item.sourceIds, props.enabledSourceIds, repository.value)) : [])
 const effectiveBackground = computed<BackgroundRule | undefined>(() => props.backgroundVariantId ? repository.value.getBackground(props.backgroundVariantId) : selectedBackground.value)
-const languageChoiceCount = computed(() => getRequiredLanguageCount({ ruleset: props.ruleset, classId: props.classId, raceId: props.raceId, subraceId: props.subraceId, enabledSourceIds: props.enabledSourceIds, backgroundId: props.backgroundId, backgroundVariantId: props.backgroundVariantId, lineageHistory: props.lineageHistory }, repository.value))
-const languageOptions = computed(() => getLanguageOptions(props.ruleset))
+const languageChoiceCount = computed(() => getRequiredLanguageCount(props, repository.value))
+const availableLanguages = computed(() => [...new Set([...getLanguageOptionsForDraft(props, repository.value), ...(effectiveBackground.value?.requiredLanguageOptions ?? [])])])
+const languageOptions = computed(() => [...new Set([...availableLanguages.value, ...(props.ruleset === '5e-2024' ? props.languages : [])])])
+const languageIssue = computed(() => getLanguageSelectionIssue(props, repository.value))
+const rareLanguageAllowance = computed(() => getOccultistRareLanguageAllowance(props, repository.value))
+const backgroundSkillSpec = computed(() => effectiveBackground.value?.skillChoices)
 
 const currentRace = computed(() => props.subraceId ? repository.value.getRace(props.subraceId) : selectedRace.value)
 function findProficiencySpec(key: 'skillProficiencyChoices' | 'toolProficiencyChoices'): { readonly count: number; readonly optionIds?: readonly string[]; readonly required?: boolean } | undefined {
@@ -174,7 +184,13 @@ const tasks = computed<readonly SelectionTask[]>(() => {
   if (raceSkillSpec.value || raceToolSpec.value) result.push({ id: 'race-proficiencies', label: '种族熟练', group: '种族', required: Boolean(raceSkillSpec.value || raceToolSpec.value?.required), status: hasInvalidBlocker('race-skill') || hasInvalidBlocker('race-tool') || hasInvalidBlocker('githyanki') ? 'invalid' : hasBlocker('race-skill') || hasBlocker('race-tool') || hasBlocker('githyanki') ? 'pending' : (props.raceSkillChoices.length || selectedRaceTools.value.length) ? 'complete' : 'optional', summary: props.raceSkillChoices.length || selectedRaceTools.value.length ? `已选 ${props.raceSkillChoices.length + selectedRaceTools.value.length} 项` : '尚未选择' })
   result.push({ id: 'background', label: '选择背景', group: '背景', required: true, status: props.backgroundId ? 'complete' : 'pending', summary: selectedBackground.value?.name ?? '尚未选择' })
   if (variants.value.length) result.push({ id: 'background-variant', label: '背景变体', group: '背景', required: false, status: props.backgroundVariantId ? 'complete' : 'optional', summary: props.backgroundVariantId ? repository.value.getBackground(props.backgroundVariantId)?.name ?? props.backgroundVariantId : '可选' })
-  if (languageChoiceCount.value > 0) result.push({ id: 'background-languages', label: '额外语言', group: '背景', required: true, status: hasBlocker('background-languages') ? 'pending' : 'complete', summary: props.languages.join('、') || '尚未选择', progress: `${props.languages.length}/${languageChoiceCount.value}` })
+  if (backgroundSkillSpec.value) result.push({
+    id: 'background-skills', label: '背景技能', group: '背景', required: true,
+    status: hasBlocker('background-skill') || props.backgroundSkillIds.length !== backgroundSkillSpec.value.count ? 'pending' : 'complete',
+    summary: props.backgroundSkillIds.map(id => repository.value.getOption(id)?.name ?? id).join('、') || '尚未选择',
+    progress: `${props.backgroundSkillIds.length}/${backgroundSkillSpec.value.count}`,
+  })
+  if (languageChoiceCount.value > 0) result.push({ id: 'background-languages', label: '额外语言', group: '背景', required: true, status: languageIssue.value ? 'invalid' : hasBlocker('background-languages') ? 'pending' : 'complete', summary: props.languages.join('、') || '尚未选择', progress: `${props.languages.length}/${languageChoiceCount.value}` })
   if (abilityCandidates.value.length) result.push({ id: 'background-abilities', label: '背景属性', group: '背景', required: true, status: hasBlocker('background-ability') ? 'pending' : 'complete', summary: Object.keys(allocation.value).length ? '已分配' : '尚未分配' })
   if (backgroundFixedFeat.value || backgroundFeatCandidates.value.length) result.push({ id: 'background-feat', label: '起源专长', group: '背景', required: Boolean(backgroundFeatCandidates.value.length), status: backgroundFixedFeat.value || backgroundFeatSelection.value.length ? 'complete' : 'pending', summary: backgroundFixedFeat.value?.name ?? (backgroundFeatSelection.value[0] ? repository.value.getFeat(backgroundFeatSelection.value[0])?.name ?? '已选择' : '尚未选择') })
   if (backgroundToolSpec.value) result.push({ id: 'background-tools', label: '背景工具', group: '背景', required: true, status: hasInvalidBlocker('background-tool') ? 'invalid' : hasBlocker('background-tool') ? 'pending' : 'complete', summary: selectedBackgroundToolIds.value.map((id) => repository.value.getEquipment(id)?.name ?? id).join('、') || '尚未选择', progress: `${selectedBackgroundToolIds.value.length}/${backgroundToolSpec.value.count}` })
@@ -208,11 +224,26 @@ function toggleRaceTool(id: string): void {
     if (isGithyanki.value && next.length) emit('raceSkills', [])
   } else { const next = props.raceToolChoice === id ? undefined : id; emit('raceTool', next); if (isGithyanki.value && next) emit('raceSkills', []) }
 }
-function toggleLanguage(id: string): void { emit('languages', props.languages.includes(id) ? props.languages.filter((item) => item !== id) : [...props.languages, id].slice(-languageChoiceCount.value)) }
+function languageDisabled(id: string): boolean {
+  if (props.languages.includes(id)) return false
+  const next = [...props.languages, id].slice(-languageChoiceCount.value)
+  return !availableLanguages.value.includes(id) || Boolean(getLanguageSelectionIssue({ ...props, languages: next }, repository.value))
+}
+function toggleLanguage(id: string): void {
+  if (languageDisabled(id)) return
+  emit('languages', props.languages.includes(id) ? props.languages.filter((item) => item !== id) : [...props.languages, id].slice(-languageChoiceCount.value))
+}
 function toggleBackgroundTool(id: string): void {
   const spec = backgroundToolSpec.value; if (!spec) return
   const chosen = selectedBackgroundToolIds.value.includes(id) ? selectedBackgroundToolIds.value.filter((item) => item !== id) : [...selectedBackgroundToolIds.value, id].slice(-spec.count)
   emit('backgroundTools', [...fixedBackgroundToolIds.value, ...chosen])
+}
+function toggleBackgroundSkill(id: string): void {
+  const spec = backgroundSkillSpec.value
+  if (!spec) return
+  emit('backgroundSkills', props.backgroundSkillIds.includes(id)
+    ? props.backgroundSkillIds.filter(item => item !== id)
+    : [...props.backgroundSkillIds, id].slice(-spec.count))
 }
 function selectBackgroundFeat(featId: string): void { const checkpointId = backgroundFeatCheckpointId.value; if (checkpointId) emit('backgroundFeat', checkpointId, backgroundFeatSelection.value.includes(featId) ? [] : [featId]) }
 </script>
@@ -284,7 +315,22 @@ function selectBackgroundFeat(featId: string): void { const checkpointId = backg
       </template>
 
       <template v-else-if="flow.activeTaskId.value === 'background-variant'"><UiNotice tone="info" title="可选内容">不选择背景变体也可以继续。</UiNotice><ListShell><ExpandableOptionCard v-for="variant in variants" :key="variant.id" :title="variant.name" :description="variant.summary" expanded-label="变体介绍" :state="backgroundVariantId === variant.id ? 'selected' : 'default'" @select="$emit('variant', backgroundVariantId === variant.id ? undefined : variant.id)"><template #suffix><UiBadge v-if="backgroundVariantId === variant.id" tone="success">已选</UiBadge></template><template #expanded>{{ variant.description }}</template></ExpandableOptionCard></ListShell></template>
-      <div v-else-if="flow.activeTaskId.value === 'background-languages'" class="origin-step__languages"><strong>选择 {{ languageChoiceCount }} 种不同的额外语言（已选 {{ languages.length }} 种）</strong><button v-for="language in languageOptions" :key="language" type="button" :aria-pressed="languages.includes(language)" @click="toggleLanguage(language)">{{ languages.includes(language) ? '✓ ' : '' }}{{ language }}</button></div>
+      <div v-else-if="flow.activeTaskId.value === 'background-skills'" class="origin-step__branch">
+        <p class="origin-step__hint">选择 {{ backgroundSkillSpec?.count }} 项不同的背景技能。</p>
+        <div class="origin-step__choices">
+          <button v-for="id in backgroundSkillSpec?.optionIds" :key="id" type="button" :aria-pressed="backgroundSkillIds.includes(id)" @click="toggleBackgroundSkill(id)">
+            {{ backgroundSkillIds.includes(id) ? '✓ ' : '' }}{{ repository.getOption(id)?.name ?? id }}
+          </button>
+        </div>
+      </div>
+      <div v-else-if="flow.activeTaskId.value === 'background-languages'" class="origin-step__languages">
+        <strong>选择 {{ languageChoiceCount }} 种不同的额外语言（已选 {{ languages.length }} 种）</strong>
+        <p v-if="currentRace?.requiredLanguageSelections?.length && isSourceEnabled(currentRace.sourceIds, enabledSourceIds, repository)">所选语言须包含{{ currentRace.requiredLanguageSelections.join('、') }}。</p>
+        <p v-if="effectiveBackground?.requiredLanguageOptions">至少一门选自{{ effectiveBackground.requiredLanguageOptions.join('、') }}。</p>
+        <p v-if="rareLanguageAllowance">禁忌学识额外名额可以选择一门稀有语言，其余名额须选标准语言。</p>
+        <p v-if="languageIssue" role="alert">{{ languageIssue.message }}{{ languageIssue.resolution }}</p>
+        <button v-for="language in languageOptions" :key="language" type="button" :aria-pressed="languages.includes(language)" :disabled="languageDisabled(language)" @click="toggleLanguage(language)">{{ languages.includes(language) ? '✓ ' : '' }}{{ language }}{{ !availableLanguages.includes(language) ? '（当前不可选，点击移除）' : '' }}</button>
+      </div>
       <div v-else-if="flow.activeTaskId.value === 'background-abilities'" class="origin-step__branch"><div class="origin-step__choices"><button type="button" :aria-pressed="allocationMode === 'split'" @click="setAllocationMode('split')">一项 +2、另一项 +1</button><button type="button" :aria-pressed="allocationMode === 'even'" @click="setAllocationMode('even')">三项各 +1</button></div><div class="origin-step__choices"><button v-for="key in abilityCandidates" :key="key" type="button" :aria-pressed="(allocation[key] ?? 0) > 0" @click="toggleBackgroundAbility(key)">{{ abilityLabels[key] }}{{ allocation[key] ? ` +${allocation[key]}` : '' }}</button></div></div>
 
       <div v-else-if="flow.activeTaskId.value === 'background-feat'" class="origin-step__background-feat">

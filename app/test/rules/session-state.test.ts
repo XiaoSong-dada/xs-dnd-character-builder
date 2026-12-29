@@ -226,6 +226,13 @@ describe('session-state 撤回上次休息', () => {
     const restored = restoreLastRest(longRested)
     expect(restored.currentHp).toBe(30)
   })
+
+  it('撤回休息恢复快照中缺省的资源使用量', () => {
+    const rested = applyLongRest(baseState, 40)
+    expect(rested.lastRestSnapshot?.resourceUsage).toBeUndefined()
+    const restored = restoreLastRest({ ...rested, resourceUsage: { rage: 1 } })
+    expect(restored.resourceUsage).toBeUndefined()
+  })
 })
 
 describe('session-state 升级钳制', () => {

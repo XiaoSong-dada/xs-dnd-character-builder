@@ -201,10 +201,11 @@ describe('跑团助手 · 局内面板操作', () => {
 
   it('法术页签：已准备法术按环分组展示，施法弹层支持升环并消耗环位', async () => {
     const { wrapper, store, draft } = await mountPanel()
-    // 给法师准备法术：火球术（3 环）、闪电束（3 环）
+    // 法师先将火球术（3 环）、闪电束（3 环）加入法术书，再准备它们。
     store.updateDraft({
       spellSelections: {
         ...draft.spellSelections,
+        spellbookSpellIds: ['spell-2014-fireball', 'spell-2014-lightning-bolt'],
         preparedSpellIds: ['spell-2014-fireball', 'spell-2014-lightning-bolt'],
       },
     })

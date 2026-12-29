@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import ClassStep from '@/views/character-builder/components/ClassStep.vue'
 import { draft2024 } from '../fixtures/draft-2024'
 
+const partners = ['血猎手', '邪狱使']
 const DRAFT = draft2024({ ruleset: '5e-2014', classId: 'class-2014-fighter', targetLevel: 5 })
 
 afterEach(() => vi.useRealTimers())
@@ -13,12 +14,13 @@ function fighterCard(wrapper: ReturnType<typeof mount>) {
 }
 
 describe('ClassStep 职业选择', () => {
-  it('手机宽度 375px 下按稳定顺序渲染全部 13 个职业且不显示推荐', () => {
+  it('手机宽度 375px 下按稳定顺序渲染原 13 个职业与第三方职业且不显示推荐', () => {
     window.innerWidth = 375
     window.dispatchEvent(new Event('resize'))
     const wrapper = mount(ClassStep, { props: { draft: DRAFT } })
     const cards = wrapper.findAll('.expandable-option-card')
-    expect(cards).toHaveLength(13)
+    expect(cards.filter(c => !partners.includes(c.get('strong').text()))).toHaveLength(13)
+    expect(cards.map(c => c.get('strong').text()).filter(name => partners.includes(name)).sort()).toEqual([...partners].sort())
     expect(cards.map((card) => card.get('strong').text())).toContain('奇械师')
     expect(wrapper.text()).not.toContain('推荐')
   })
@@ -26,6 +28,7 @@ describe('ClassStep 职业选择', () => {
   it('关闭 TCoE 后隐藏奇械师但保留核心职业', () => {
     const wrapper = mount(ClassStep, { props: { draft: DRAFT, enabledSourceIds: [] } })
     expect(wrapper.findAll('.expandable-option-card')).toHaveLength(12)
+    for (const name of partners) expect(wrapper.text()).not.toContain(name)
     expect(wrapper.text()).not.toContain('奇械师')
     expect(wrapper.text()).toContain('战士')
   })
@@ -67,7 +70,7 @@ describe('ClassStep 职业选择', () => {
     for (const card of wrapper.findAll('.expandable-option-card')) {
       await card.find('.expandable-option-card__arrow').trigger('click')
     }
-    expect(wrapper.findAll('.class-step__intro')).toHaveLength(13)
+    expect(wrapper.findAll('.class-step__intro')).toHaveLength(13 + partners.length)
     expect(wrapper.findAll('.class-step__intro').every((item) => item.text().trim().length > 0)).toBe(true)
   })
 

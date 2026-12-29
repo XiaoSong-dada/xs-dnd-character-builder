@@ -1,4 +1,4 @@
-import type { SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types/rules'
+import type { RuleOption, SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types/rules'
 
 /**
  * G3-I2：《歪曲之月》（Crooked Moon）第三方子职（2024 口径，15 条）。
@@ -224,7 +224,7 @@ const seeds: readonly SubclassSeed[] = [
     englishName: 'Harvest Domain',
     summary: '神圣力量源自播种、生长与收割循环的领域，侍奉农耕与作物神祇的牧师常扮演循环的牧者。他们随阶段切换领域法术，用丰饶之角与英雄激励滋养同伴，并在收割中降下灾祸。',
     features: [
-      { slug: 'community-almanac', name: '地方历法', englishName: 'Community Almanac', level: 3, kind: 'passive', summary: '获得草药工具及熟练，并获得自然或求生技能熟练二选一。', description: '你获得一套草药工具并拥有草药工具的熟练项，可用它照料作物、辨认可食植物或调配草药。此外，你从自然与求生技能中选择一项获得熟练，以应对耕作与乡野间的劳作。' },
+      { slug: 'community-almanac', name: '地方历法', englishName: 'Community Almanac', level: 3, kind: 'choice', summary: '获得草药工具及熟练，并获得自然或求生技能熟练二选一。', description: '你获得一套草药工具并拥有草药工具的熟练项，可用它照料作物、辨认可食植物或调配草药。此外，你从自然与求生技能中选择一项获得熟练，以应对耕作与乡野间的劳作。' },
       { slug: 'domain-spells', name: '丰收领域法术', englishName: 'Harvest Domain Spells', level: 3, kind: 'resource', summary: '短休或长休时选定播种／生长／收割阶段，按阶段始终准备对应等级的领域法术。', description: '每次完成短休或长休时，你选择丰收循环的一个阶段，并在到达特定牧师等级时始终准备该阶段对应法术，全部不占你的准备数量：播种为德鲁伊伎俩、神莓术、次等复原术、丰收月辉、防死结界、启蒙术；生长为神导术、纠缠术、夏日清风、植物滋长、牧人圣所、群体疗伤术；收割为颤栗之触、致伤术、定身类人、剔肉镰刀、薪火焚身、收割场。' },
       { slug: 'cornucopia', name: '丰饶之角', englishName: 'Cornucopia', level: 3, kind: 'resource', summary: '短休开始时造出丰饶之角，喂养两倍熟练加值的生物并分配牧师等级枚d4恢复生命。', description: '当你开始一次短休且未陷入失能时，你可以魔法性地创造一个丰饶之角，其中装满足以供给数量等于你熟练加值两倍生物食用的食物。食用这些食物的生物完成短休时，你可以把数量等于你牧师等级的d4骰分配给它们，各生物立刻掷出所分配的d4并恢复等于总值的生命值。短休结束时丰饶之角与未食用的食物消失；此特性用后须完成长休才能再次使用。' },
       { slug: 'bountiful-harvest', name: '五谷丰登', englishName: 'Bountiful Harvest', level: 3, kind: 'action', summary: '魔法动作耗引导神力，令60尺内至多6个生物获英雄激励并按丰收阶段获得增益。', description: '以魔法动作展示圣徽并耗一次引导神力，令60尺内至多6个自选生物获得英雄激励（同一生物须长休后才能再得）。同时赋予所有目标与丰收阶段对应的增益，必要时改变阶段：播种给予熟练＋感知调整值的临时生命值；生长让目标直至你下回合结束在攻击与属性检定中加1d4；收割让目标在你下回合结束前首次伤害生物时额外造成熟练加值暗蚀伤害。' },
@@ -273,13 +273,218 @@ const seeds: readonly SubclassSeed[] = [
     features: [
       { slug: 'horned-king-spells', name: '角之王法术', englishName: 'Horned King Spells', level: 3, kind: 'resource', summary: '3／5／7／9级按角之王法术表始终准备对应法术，不占准备数量。', description: '宗主赐予的魔法使你始终准备特定法术：3级化兽为友、灾祸术、荆棘丛生、暗示术；5级降咒、飞行术；7级魅影杀手、变形术；9级支配类人、探知。到达表中对应的魔契师等级即自动获得，不计入你的准备法术数量。' },
       { slug: 'witch-mark', name: '巫印', englishName: 'Witch Mark', level: 3, kind: 'passive', summary: '长休时把一道已准备的魔契师法术注入持握的微型物件，持握者可耗魔法动作施展它。', description: '当你完成长休时，你可以把魔法注入一个正在持握的非魔法微型物件，并选择一道施法时间为动作、你已准备的魔契师法术。任何持握该巫印物件的生物都可以使用魔法动作施展这道法术，使用你的魅力调整值、法术攻击加值与法术豁免DC。巫印会在该法术被从中施展后，或你完成下次长休时消散。' },
-      { slug: 'malediction', name: '咒怨', englishName: 'Malediction', level: 3, kind: 'action', summary: '魔法动作或反应诅咒60尺内生物，按苦痛、憎恨、腐烂三选一施加劣势与额外伤害。', description: '呼唤角之王的恶意操纵机运：魔法动作诅咒60尺内一个可见生物至其下回合结束，或以反应诅咒一个以你为目标的生物。三选一：苦痛，目标下次攻击或维持专注的体质豁免具有劣势；憎恨，目标下次智力、感知或魅力豁免具有劣势；腐烂，目标下次受伤时额外受1d10暗蚀伤害，且至下回合结束无法回血。次数＝魅力调整值，长休回满。' },
-      { slug: 'spiteful-curse', name: '怨毒诅咒', englishName: 'Spiteful Curse', level: 6, kind: 'passive', summary: '使用咒怨时可同时免费施展降咒：射程60尺、持续1分钟、无需专注，长休恢复。', description: '当你使用咒怨时，作为该特性的动作或反应的一部分，你可以不消耗法术位地施展降咒，并在完成长休后重获以此方式施法的能力。以此施展时，该法术射程变为60尺、持续1分钟且无需专注；若目标为对抗该法术的豁免检定成功，则改为承受你从咒怨中选择的一项诅咒，且不消耗咒怨的使用次数。' },
+      { slug: 'malediction', name: '咒怨', englishName: 'Malediction', level: 3, kind: 'action', summary: '魔法动作或反应诅咒60尺内生物，按苦痛、憎恨、腐烂三选一施加劣势与额外伤害。', description: '呼唤角之王的恶意操纵机运：魔法动作诅咒60尺内一个可见生物至其下回合结束，或以反应诅咒一个以你为目标的生物。三选一：苦痛，目标下次攻击或维持专注的体质豁免具有劣势；憎恨，目标下次智力、感知或魅力豁免具有劣势；腐烂，目标下次受伤时额外受1d10暗蚀伤害，且至下回合结束无法回血。次数＝魅力调整值（至少1次），长休回满。' },
+      { slug: 'spiteful-curse', name: '怨毒诅咒', englishName: 'Spiteful Curse', level: 6, kind: 'passive', summary: '使用咒怨时可同时免费施展降咒：射程60尺、持续1分钟、无需专注，长休恢复。', description: '当你使用咒怨时，作为该特性的动作或反应的一部分，你可以不消耗法术位地施展降咒，并在完成长休后重获以此方式施法的能力。以此施展时，该法术射程变为60尺、持续1分钟且无需专注；若目标为对抗该法术的豁免检定成功，则改为承受你从咒怨中选择的一项诅咒，且不消耗本怨毒诅咒特性的使用次数。' },
       { slug: 'crown-of-horns', name: '角之王冠', englishName: 'Crown of Horns', level: 10, kind: 'bonus-action', summary: '附赠动作显化角之王威严1分钟：每回合追加1d8暗蚀，20尺灵光内可施加三种状态。', description: '以附赠动作显化角之王威严1分钟。黑暗之心：每回合一次，你造成伤害时目标额外受1d8暗蚀。万物之王：20尺光环内散发灵光，激活时与每回合开始可选灵光内一个生物，它须对抗你法术豁免DC进行魅力豁免，失败则受你选的效应至下回合开始：惑心令其被魅惑，不义令攻击与属性检定劣势，惧怖令其恐慌远离。用后须长休，也可耗契约法术位恢复。' },
       { slug: 'gather-the-coven', name: '密会集结', englishName: 'Gather the Coven', level: 14, kind: 'passive', summary: '1小时仪式联结至多六个生物，共享咒怨反应、传送与国王之手的额外伤害。', description: '把角之王的力量分给认可者：以1小时仪式联结至多六个生物，可解除，死亡时结束。联结提供：巫咒之术，从咒怨中选一项诅咒，被联结者各可用一次，长休后重获；翔于夜空，以附赠动作传送到同一位面某个被联结者身旁，用后须短休或长休恢复，角之王冠激活时不消耗；国王之手，角之王冠激活期间被联结者每回合首次伤害他人时额外造成1d10暗蚀。' },
     ],
   },
 ]
+
+const preparedSpells: Readonly<Record<string, SubclassRule['alwaysPreparedSpellIdsByLevel']>> = {
+  'castigation': {
+    3: ['spell-2024-divine-favor', 'spell-2024-inflict-wounds'],
+    5: ['spell-2024-tp-crooked-moon-chain-of-conviction', 'spell-2024-hold-person'],
+    9: ['spell-2024-counterspell', 'spell-2024-speak-with-dead'],
+    13: ['spell-2024-tp-crooked-moon-consuming-pyre', 'spell-2024-locate-creature'],
+    17: ['spell-2024-flame-strike', 'spell-2024-hold-monster'],
+  },
+  'old-ways': {
+    3: ['spell-2024-shillelagh', 'spell-2024-tp-crooked-moon-ancestral-communion', 'spell-2024-shield-of-faith', 'spell-2024-barkskin', 'spell-2024-spike-growth'],
+    5: ['spell-2024-magic-circle', 'spell-2024-plant-growth'],
+    7: ['spell-2024-freedom-of-movement', 'spell-2024-mordenkainen-s-private-sanctum'],
+    9: ['spell-2024-awaken', 'spell-2024-tree-stride'],
+  },
+  'wicker': {
+    3: ['spell-2024-bane', 'spell-2024-bless', 'spell-2024-tp-crooked-moon-summer-winds', 'spell-2024-zone-of-truth'],
+    5: ['spell-2024-bestow-curse', 'spell-2024-leomund-s-tiny-hut'],
+    7: ['spell-2024-death-ward', 'spell-2024-tp-crooked-moon-sanctum-of-the-shepherd'],
+    9: ['spell-2024-hold-monster', 'spell-2024-tp-crooked-moon-lucky-charm'],
+  },
+  'crimson': {
+    3: ['spell-2024-tp-crooked-moon-blood-bolt', 'spell-2024-cure-wounds', 'spell-2024-inflict-wounds', 'spell-2024-aid', 'spell-2024-tp-crooked-moon-blood-sacrifice'],
+    5: ['spell-2024-tp-crooked-moon-crimson-harvest', 'spell-2024-vampiric-touch'],
+    7: ['spell-2024-death-ward', 'spell-2024-tp-crooked-moon-sacrificial-siphon'],
+    9: ['spell-2024-tp-crooked-moon-field-of-reaping', 'spell-2024-mass-cure-wounds'],
+  },
+  'grim-harbinger': {
+    3: ['spell-2024-bane'],
+    5: ['spell-2024-hold-person'],
+    9: ['spell-2024-fear'],
+    13: ['spell-2024-tp-crooked-moon-intrusive-despair'],
+    17: ['spell-2024-dream'],
+  },
+  'great-fool': {
+    3: ['spell-2024-vicious-mockery', 'spell-2024-disguise-self', 'spell-2024-tasha-s-hideous-laughter', 'spell-2024-rope-trick', 'spell-2024-spiritual-weapon'],
+    5: ['spell-2024-blink', 'spell-2024-stinking-cloud'],
+    7: ['spell-2024-phantasmal-killer', 'spell-2024-tp-crooked-moon-puppet-master'],
+    9: ['spell-2024-bigby-s-hand', 'spell-2024-mislead'],
+  },
+  'horned-king': {
+    3: ['spell-2024-animal-friendship', 'spell-2024-bane', 'spell-2024-spike-growth', 'spell-2024-suggestion'],
+    5: ['spell-2024-bestow-curse', 'spell-2024-fly'],
+    7: ['spell-2024-phantasmal-killer', 'spell-2024-polymorph'],
+    9: ['spell-2024-dominate-person', 'spell-2024-scrying'],
+  },
+  'whistle': {
+    9: ['spell-2024-teleportation-circle'],
+  },
+  'occultist': {
+    14: ['spell-2024-scrying'],
+  },
+}
+
+export const occultPresenceOptions2024: readonly RuleOption[] = [
+  { id: 'tp-cm-occult-presence-alien-consciousness', name: '异星神智', englishName: 'Alien Consciousness', description: '免疫魅惑与恐慌状态，且无法被附身。', status: 'selectable', sourceIds: CROOKED_MOON },
+  { id: 'tp-cm-occult-presence-cosmic-resistance', name: '宇宙抗性', englishName: 'Cosmic Resistance', description: '获得暗蚀与心灵伤害抗性。', status: 'selectable', sourceIds: CROOKED_MOON },
+  { id: 'tp-cm-occult-presence-spatial-domination', name: '空间支配', englishName: 'Spatial Domination', description: '获得等于速度的飞行速度，且能悬浮。', status: 'selectable', sourceIds: CROOKED_MOON },
+]
+
+export const harvestPhaseOptions2024: readonly RuleOption[] = [
+  {
+    id: 'tp-cm-cleric-harvest-phase-sowing', name: '播种', englishName: 'Sowing',
+    description: '准备播种阶段对应牧师等级的法术。', status: 'selectable', sourceIds: CROOKED_MOON,
+    alwaysPreparedSpellIdsByLevel: {
+      3: ['spell-2024-druidcraft', 'spell-2024-goodberry', 'spell-2024-lesser-restoration'],
+      5: ['spell-2024-tp-crooked-moon-harvest-moonglow'],
+      7: ['spell-2024-death-ward'],
+      9: ['spell-2024-awaken'],
+    },
+  },
+  {
+    id: 'tp-cm-cleric-harvest-phase-growing', name: '生长', englishName: 'Growing',
+    description: '准备生长阶段对应牧师等级的法术。', status: 'selectable', sourceIds: CROOKED_MOON,
+    alwaysPreparedSpellIdsByLevel: {
+      3: ['spell-2024-guidance', 'spell-2024-entangle', 'spell-2024-tp-crooked-moon-summer-winds'],
+      5: ['spell-2024-plant-growth'],
+      7: ['spell-2024-tp-crooked-moon-sanctum-of-the-shepherd'],
+      9: ['spell-2024-mass-cure-wounds'],
+    },
+  },
+  {
+    id: 'tp-cm-cleric-harvest-phase-reaping', name: '收割', englishName: 'Reaping',
+    description: '准备收割阶段对应牧师等级的法术。', status: 'selectable', sourceIds: CROOKED_MOON,
+    alwaysPreparedSpellIdsByLevel: {
+      3: ['spell-2024-chill-touch', 'spell-2024-inflict-wounds', 'spell-2024-hold-person'],
+      5: ['spell-2024-tp-crooked-moon-culling-sickle'],
+      7: ['spell-2024-tp-crooked-moon-consuming-pyre'],
+      9: ['spell-2024-tp-crooked-moon-field-of-reaping'],
+    },
+  },
+]
+
+const featureRules: Readonly<Record<string, Partial<SubclassFeature>>> = {
+  'beyond-space': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '仅指探知持续期间引发自动侵扰所触发的传送；传送目标、侵扰骰与效果手动结算。' },
+  },
+  'occult-presence': {
+    requiresChoice: true,
+    optionIds: occultPresenceOptions2024.map(option => option.id),
+  },
+  'witch-mark': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '长休可生成一个巫印；持握者施展其内法术后消散，下次长休前不再生成。巫印物件、准备法术及施法者手动记录。' },
+  },
+  'gather-the-coven': {
+    resource: { maxByLevel: [1], recovery: 'short-rest', note: '仅计主人翔于夜空的独立使用次数；角之王冠激活期间使用不消耗。联结对象及各自巫咒次数由团务记录。' },
+  },
+  'blood-well': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '血源相关特性共用此储备；单次对一名生物造成至少10点暗蚀伤害，或14级沸血消耗一枚生命骰，可手动重置。' },
+  },
+  'omen-of-doom': {
+    resource: { maxFromAbility: { ability: 'wis', minimum: 1 }, recovery: 'short-rest', note: '可消耗一枚法术位手动恢复；原文未明确该方式恢复数量。' },
+  },
+  'sealed-fate': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '仅终亡印记的额外使用权，使用须触发死兆星闪；另可手动消耗四环以上法术位重置。' },
+  },
+  'gift-of-pestilence': {
+    grantedSpells: [{ spellId: 'spell-2024-animal-messenger', alwaysPrepared: false, ability: 'wis', freeCastings: 1, recovery: 'long-rest' }],
+  },
+  'send-in-the-clowns': {
+    resource: { maxByLevel: [1], recovery: 'long-rest' },
+  },
+  'hex-slinger': {
+    resource: { maxFromAbility: { ability: 'cha', minimum: 0 }, recovery: 'short-rest', note: '9级可用英雄激励替代；13级厄运指定骰合计2或12不消耗次数（手动）' },
+  },
+  'killing-joke': {
+    resource: { maxFromAbility: { ability: 'cha', minimum: 1 }, recovery: 'short-rest', shortRestRecovery: 1 },
+  },
+  'mocking-banter': {
+    resource: { maxByLevel: [1], recovery: 'short-rest', note: '受到生物造成的伤害时以反应触发；伤害和目标豁免手动结算。' },
+  },
+  'malediction': {
+    resource: { maxFromAbility: { ability: 'cha', minimum: 1 }, recovery: 'long-rest', note: '苦痛、憎恨、腐烂及动作／反应共用此池；怨毒诅咒的额外免位权独立计数。' },
+  },
+  'spiteful-curse': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '仅当使用咒怨时免位施展降咒；目标通过豁免不消耗本次数。触发、豁免和专注例外由玩家确认。' },
+  },
+  'crown-of-horns': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '另可手动消耗一枚契约法术位恢复；灵光、伤害及目标状态手动结算。' },
+  },
+  'jesters-japes': {
+    resource: { maxByLevel: [1], recovery: 'short-rest' },
+  },
+  'homeward-bound': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '仅能使用长休时建立的目的地标记（最多魅力调整值、至少1个）；特殊列车传送与费用由玩家确认，原文未明确免法术位或免材料。9级才常备传送法阵。' },
+  },
+  'ride-the-rails': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '可消耗三环及以上法术位重置（手动）' },
+  },
+  'last-stop': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '可消耗七环及以上法术位重置（手动）' },
+  },
+  'sanguine-feast': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '可消耗5点术法点重置（手动）' },
+  },
+  'community-almanac': {
+    requiresChoice: true,
+    optionIds: ['skill-nature', 'skill-survival'],
+    grantsChosenSkillProficiency: true,
+    toolProficiencies: ['equipment-2024-herbalism-kit'],
+  },
+  'forbidden-knowledge': {
+    languageChoices: 1,
+    requiresChoice: true,
+    candidateKind: 'spell-pool',
+    spellPool: { level: 1, classIds: ['class-2024-warlock'] },
+    spellGrant: { alwaysPrepared: true, ability: 'int' },
+  },
+  'reality-tear': {
+    requiresChoice: true,
+    candidateKind: 'spell-pool',
+    spellPool: { maximumLevel: 3, classIds: ['class-2024-warlock'], includeCantrips: false },
+    spellGrant: { alwaysPrepared: true, freeCastings: 1, recovery: 'long-rest', ability: 'int' },
+  },
+  'death-knight': {
+    dicePool: {
+      diceByLevel: [0, 0, 4, 4, 6, 6, 6, 6, 8, 8, 8, 8, 10, 10, 10, 10, 12, 12, 12, 12],
+      dieByLevel: ['', '', 'd6', 'd6', 'd8', 'd8', 'd8', 'd8', 'd8', 'd8', 'd10', 'd10', 'd10', 'd10', 'd10', 'd10', 'd12', 'd12', 'd12', 'd12'],
+      recovery: 'short-rest',
+      shortRestRecovery: 1,
+      note: '短休恢复 1 枚，长休全部恢复；击杀恢复及先攻补充由玩家结算。',
+    },
+  },
+  'domain-spells': {
+    requiresChoice: true,
+    optionIds: harvestPhaseOptions2024.map(option => option.id),
+  },
+  'blessing-of-the-seasons': {
+    resource: { maxFromAbility: { ability: 'wis', minimum: 1 }, recovery: 'long-rest' },
+  },
+  'eternal-wheel': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '可消耗七环及以上法术位重置（手动）' },
+  },
+  'get-jinxed': {
+    requiresChoice: true,
+    optionIds: ['spell-2024-dancing-lights', 'spell-2024-mage-hand', 'spell-2024-minor-illusion', 'spell-2024-tp-crooked-moon-mysterious-presence', 'spell-2024-prestidigitation'],
+    spellGrant: { alwaysPrepared: true, ability: 'cha' },
+  },
+  'citrinitas': {
+    grantedSpells: [
+      { spellId: 'spell-2024-creation', alwaysPrepared: true, freeCastings: 1, recovery: 'long-rest' },
+      { spellId: 'spell-2024-fabricate', alwaysPrepared: true, freeCastings: 1, recovery: 'long-rest' },
+    ],
+  },
+}
 
 export const crookedMoonSubclasses2024: readonly SubclassRule[] = seeds.map((seed) => {
   const id = `subclass-2024-tp-cm-${seed.classSlug}-${seed.slug}`
@@ -292,6 +497,7 @@ export const crookedMoonSubclasses2024: readonly SubclassRule[] = seeds.map((see
     summary: feature.summary,
     description: feature.description,
     kind: feature.kind,
+    ...featureRules[feature.slug],
     status: 'selectable',
     sourceIds: CROOKED_MOON,
   }))
@@ -302,6 +508,7 @@ export const crookedMoonSubclasses2024: readonly SubclassRule[] = seeds.map((see
     name: seed.name,
     englishName: seed.englishName,
     selectionLevel: 3,
+    alwaysPreparedSpellIdsByLevel: preparedSpells[seed.slug],
     summary: seed.summary,
     status: 'selectable',
     availability: 'player',

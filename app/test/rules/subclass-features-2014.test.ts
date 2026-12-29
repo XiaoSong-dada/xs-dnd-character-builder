@@ -97,7 +97,7 @@ describe('2014 subclass features catalog', () => {
       // 故完整性一律以仓库挂载结果为准。
       const mounted = rulesRepository.getSubclass(subclass.id)?.features ?? []
       expect(mounted.length, subclass.id).toBeGreaterThan(0)
-      expect(getSubclassFeatures2014(subclass.id).length + (subclass.id.includes('-tp-') ? mounted.length : 0), subclass.id)
+      expect(getSubclassFeatures2014(subclass.id).length + (subclass.sourceIds.some(id => rulesRepository.sources.some(source => source.id === id && source.contentKind === 'third-party')) || subclass.id.includes('-tp-') ? mounted.length : 0), subclass.id)
         .toBeGreaterThan(0)
     }
     const spotChecks = [

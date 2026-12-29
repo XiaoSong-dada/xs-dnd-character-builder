@@ -236,7 +236,8 @@ export function setClassLevel(draft: CharacterDraft, classId: string, level: num
 export function addClassEntry(draft: CharacterDraft, classId: string): MulticlassWriteResult {
   if (!classId) return { draft, ok: false, error: 'class-unknown' }
   const entries = getClassEntries(draft)
-  if (entries.some((entry) => entry.classId === classId)) return { draft, ok: false, error: 'class-duplicate' }
+  const artificerEditions = ['class-2024-ua-artificer', 'class-2024-efa-artificer']
+  if (entries.some((entry) => entry.classId === classId || (artificerEditions.includes(classId) && artificerEditions.includes(entry.classId)))) return { draft, ok: false, error: 'class-duplicate' }
   const total = entries.reduce((sum, entry) => sum + entry.level, 0)
   if (total + MIN_CLASS_LEVEL > MAX_CHARACTER_LEVEL) return { draft, ok: false, error: 'total-level-exceeded' }
   const updated = [...entries, { classId, level: MIN_CLASS_LEVEL }]

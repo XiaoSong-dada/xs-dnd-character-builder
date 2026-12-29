@@ -1,4 +1,4 @@
-import type { SessionState } from '@/types/session-state'
+import type { SessionRestSnapshot, SessionState } from '@/types/session-state'
 
 export const SESSION_STATES_KEY = 'dnd-session-assistant:states:v1'
 export const SESSION_VIEW_KEY = 'dnd-session-assistant:view:v1'
@@ -14,12 +14,31 @@ function isSessionState(value: unknown): value is SessionState {
     && Array.isArray(state.debuffs)
 }
 
+function normalizeRestSnapshot(snapshot: SessionRestSnapshot | undefined): SessionRestSnapshot | undefined {
+  if (!snapshot) return snapshot
+  // 若扩展字段损坏，仍保留原有休息快照和局内状态。
+  const { harvestPhaseChange, personaMaskChange, ...rest } = snapshot
+  const validHarvest = harvestPhaseChange && typeof harvestPhaseChange === 'object' && typeof harvestPhaseChange.after === 'string'
+    && (harvestPhaseChange.before === undefined || typeof harvestPhaseChange.before === 'string')
+  const validPersona = personaMaskChange && typeof personaMaskChange === 'object'
+    && [personaMaskChange.beforeOwned, personaMaskChange.afterOwned, personaMaskChange.beforeWorn, personaMaskChange.afterWorn]
+      .every(ids => Array.isArray(ids) && ids.every(id => typeof id === 'string'))
+  return {
+    ...rest,
+    ...(validHarvest ? { harvestPhaseChange } : {}),
+    ...(validPersona ? { personaMaskChange } : {}),
+  }
+}
+
 function readStates(): readonly SessionState[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter(isSessionState) : []
+    return Array.isArray(parsed) ? parsed.filter(isSessionState).map((state) => ({
+      ...state,
+      ...(state.lastRestSnapshot ? { lastRestSnapshot: normalizeRestSnapshot(state.lastRestSnapshot) } : {}),
+    })) : []
   } catch {
     return []
   }

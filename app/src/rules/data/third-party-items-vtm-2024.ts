@@ -11,7 +11,7 @@ export const vtmItems2024: readonly EquipmentRule[] = [
     englishName: 'Kindred Vitae',
     ruleset: '5e-2024',
     status: 'index-only',
-    description: '药水·非普通·无需同调，一次性消耗。绯血取自血族体内，非血族饮用时获得其力量：力量 +2、速度 +5 尺，持续 1 周；获得 2d6 临时生命值；接下来一年内无视自然衰老。代价是饮下者更易受亡灵力量影响——同一期间对抗亡灵造成的魅惑或恐慌的豁免具有劣势。单个血点须存于可饮用容器，未经炼金处理最多保存 48 小时。',
+    description: '药水·非普通·无需同调，一次性消耗。绯血取自血族体内，非血族饮用时获得其力量：力量 +2、速度 +5 尺，持续 1 周；获得 2d6 临时生命值；接下来一年内无视自然衰老。代价是饮下者更易受亡灵力量影响——接下来一年内，对抗亡灵造成的魅惑或恐慌的豁免具有劣势。单个血点须存于可饮用容器，未经炼金处理最多保存 48 小时。',
     classIds: [],
     equippable: false,
     category: 'magic',
@@ -20,6 +20,7 @@ export const vtmItems2024: readonly EquipmentRule[] = [
     attunement: 'none',
     itemAction: 'action',
     magicItemUsage: { charged: false, consumable: true, recovery: [] },
+    stateReferences: ['魅惑', '恐慌'],
     sourceIds: ['source-2024-tp-vtm'],
   },
 ]

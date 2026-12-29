@@ -53,8 +53,9 @@ export interface MulticlassPrerequisite {
 /** 兼职时获得的熟练项（2014 用总表，2024 用各职业「作为兼职角色」条目）。 */
 export interface MulticlassProficiencyGrant {
   readonly ruleset: RulesetId
-  readonly armorTraining?: readonly ('light' | 'medium' | 'heavy' | 'shield')[]
+  readonly armorTraining?: readonly ('breastplate' | 'light' | 'medium' | 'heavy' | 'shield')[]
   readonly weaponTraining?: {
+    readonly martialRanged?: boolean
     readonly categories?: readonly ('simple' | 'martial')[]
     readonly martialProperties?: readonly string[]
     readonly itemIds?: readonly string[]

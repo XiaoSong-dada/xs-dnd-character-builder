@@ -51,7 +51,9 @@ function wizardDraft(patch: Partial<CharacterDraft> = {}): CharacterDraft {
 
 describe('2014 starting equipment', () => {
   it('covers all classes and every base background with resolvable item references', () => {
-    expect(rulesRepository.classStartingEquipment).toHaveLength(13)
+    const extra = ['class-2014-illrigger', 'class-2014-blood-hunter']
+    expect(rulesRepository.classStartingEquipment.filter(item => !extra.includes(item.classId))).toHaveLength(13)
+    expect(rulesRepository.classStartingEquipment.filter(item => extra.includes(item.classId)).map(item => item.classId).sort()).toEqual(extra.sort())
     // 基础背景数量随补全批次增长（G 批次起），这里只要求非空且不含变体。
     const baseBackgrounds = rulesRepository.backgrounds.filter((background) => !background.parentBackgroundId)
     expect(baseBackgrounds.length).toBeGreaterThanOrEqual(35)

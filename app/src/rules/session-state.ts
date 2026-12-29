@@ -308,7 +308,7 @@ export function applyShortRest(
 export function applyLongRest(
   state: SessionState,
   maxHp: number,
-  options: { readonly ruleset?: RulesetId } = {},
+  options: { readonly ruleset?: RulesetId; readonly clearExhaustion?: boolean } = {},
 ): SessionState {
   // 2024：回满血、法术位与生命骰全部恢复、力竭 −1、debuff 保持；2014 保持既有行为（力竭清零、清空 debuff）。
   if (options.ruleset === '5e-2024') {
@@ -316,7 +316,7 @@ export function applyLongRest(
       ...state,
       currentHp: maxHp,
       usedSpellSlots: {},
-      exhaustionLevel: Math.max(0, state.exhaustionLevel - 1),
+      exhaustionLevel: options.clearExhaustion ? 0 : Math.max(0, state.exhaustionLevel - 1),
       hitDice: refreshHitDicePool(state.hitDice),
       lastRestSnapshot: snapshot(state),
       updatedAt: new Date().toISOString(),
@@ -344,7 +344,7 @@ export function restoreLastRest(state: SessionState): SessionState {
     exhaustionLevel: last.exhaustionLevel,
     debuffs: last.debuffs,
     ...(last.hitDice ? { hitDice: last.hitDice } : {}),
-    ...(last.resourceUsage ? { resourceUsage: last.resourceUsage } : {}),
+    resourceUsage: last.resourceUsage,
     lastRestSnapshot: undefined,
     updatedAt: new Date().toISOString(),
   }

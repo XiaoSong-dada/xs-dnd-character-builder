@@ -37,6 +37,7 @@ const repoOf = (ruleset: GroupCase['ruleset']) => (ruleset === '5e-2014' ? rules
 const itemsOf = (group: GroupCase): readonly EquipmentRule[] =>
   repoOf(group.ruleset).equipment.filter((item) => item.sourceIds.includes(group.sourceId))
 
+const mundaneFirearm = 'equipment-2024-tp-vss-revolver'
 const categories = new Set(['weapon', 'armor', 'shield', 'magic', 'gear', 'tool', 'pack', 'consumable', 'mount', 'vehicle'])
 const rarities = new Set(['common', 'uncommon', 'rare', 'very-rare', 'legendary', 'artifact', 'varies'])
 const attunements = new Set(['none', 'required', 'conditional'])
@@ -53,7 +54,10 @@ describe('G3-I5 第三方魔法物品', () => {
       expect(attunements.has(item.attunement), `${item.id} → ${item.attunement}`).toBe(true)
       // 魔法物品（含武器／护甲／奇物等）必须登记稀有度与动作口径；普通工具类没有这两个字段
       const isMagicItem = item.category !== 'tool' && item.category !== 'gear' && item.category !== 'pack'
-      if (isMagicItem) {
+      if (item.id === mundaneFirearm) {
+        expect(item).toMatchObject({ category: 'weapon', weaponKind: 'simple-ranged', damageDice: '2d6', priceCp: 12500, attunement: 'none' })
+        expect(item.magicItemCategory).toBeUndefined()
+      } else if (isMagicItem) {
         expect(rarities.has(item.rarity), `${item.id} → ${item.rarity}`).toBe(true)
         expect(item.itemAction, item.id).toBeDefined()
       }
@@ -115,7 +119,7 @@ describe('G3-I5 第三方魔法物品', () => {
     expect(equippableConsumables.map((item) => item.id)).toEqual([])
     // 武器／护甲／盾牌类必须带 magicItemCategory；工具等普通装备类别本就没有该字段
     const missingSubCategory = all.filter((item) =>
-      (item.category === 'weapon' || item.category === 'armor' || item.category === 'shield') && !item.magicItemCategory)
+      (item.category === 'weapon' || item.category === 'armor' || item.category === 'shield') && item.id !== mundaneFirearm && !item.magicItemCategory)
     expect(missingSubCategory.map((item) => item.id)).toEqual([])
     // 稀有度不为 varies 的条目必须有明确加值或说明（描述长度已在上一用例覆盖）
     const emptyDescriptions = all.filter((item) => item.description.trim().length < 20)

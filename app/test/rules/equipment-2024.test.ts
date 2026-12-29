@@ -58,6 +58,11 @@ describe('2024 首批装备闭环', () => {
   it('精通候选与选择校验不依赖持有物品', () => {
     const candidates = getWeaponMasteryCandidates(rulesRepository2024)
     expect(candidates.length).toBe(38)
+    const revolver = { optionIds: ['equipment-2024-tp-vss-revolver'] }
+    const sources = ['source-2024-tp-valdas-spire']
+    expect(getWeaponMasteryCandidates(rulesRepository2024, sources)).toHaveLength(39)
+    expect(validateWeaponMasterySelection(rulesRepository2024, revolver, 1)).not.toEqual([])
+    expect(validateWeaponMasterySelection(rulesRepository2024, revolver, 1, sources)).toEqual([])
     expect(validateWeaponMasterySelection(rulesRepository2024, { optionIds: [candidates[0]!.id] }, 1)).toEqual([])
     expect(validateWeaponMasterySelection(rulesRepository2024, { optionIds: ['equipment-2024-longbow', 'equipment-2024-longbow'] }, 2)).toContain('同一种武器不能重复选择。')
     expect(validateWeaponMasterySelection(rulesRepository2024, { optionIds: ['longsword'] }, 1)).toContain('精通选择包含当前规则版本不可用的武器。')

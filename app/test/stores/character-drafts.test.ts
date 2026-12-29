@@ -9,6 +9,9 @@ import { CharacterJsonService } from '@/services/character-json'
 import { CharacterPackageService } from '@/services/character-package'
 import { RulesetPreferenceService } from '@/services/ruleset-preference'
 import { SessionStateStorageService } from '@/services/session-state-storage'
+import { DraftStorageService } from '@/services/draft-storage'
+import type { SessionState } from '@/types/session-state'
+import type { CharacterDraft } from '@/types/character'
 
 describe('character drafts store', () => {
   beforeEach(() => {
@@ -154,6 +157,103 @@ describe('character drafts store', () => {
     setActivePinia(createPinia())
     const reloaded = useCharacterDraftsStore()
     expect(reloaded.drafts.map((draft) => draft.ruleset).sort()).toEqual(['5e-2014', '5e-2024'])
+  })
+
+  describe('同时提交跑团状态和时间线选择', () => {
+    const selections = [{ checkpointId: 'checkpoint', optionIds: ['next'], confirmedAt: '2026-12-23' }]
+    function session(draftId: string, currentHp = 10): SessionState {
+      return { draftId, currentHp, usedSpellSlots: {}, exhaustionLevel: 0, debuffs: [], updatedAt: '' }
+    }
+
+    it('读取最新草稿及会话，成功时同步写入并避免自动保存重复写入', async () => {
+      const store = useCharacterDraftsStore()
+      const draft = store.createDraft('5e-2024')
+      const other = store.createDraft()
+      await nextTick()
+      SessionStateStorageService.save(session(draft.id, 7))
+      SessionStateStorageService.save(session(other.id, 5))
+      store.updateDraftById(draft.id, { name: '最新名称' })
+      const saveDrafts = vi.spyOn(DraftStorageService, 'saveAll')
+      try {
+        const update = vi.fn((current: CharacterDraft, previous: SessionState | undefined) => {
+          expect(current.name).toBe('最新名称')
+          expect(previous?.currentHp).toBe(7)
+          if (!previous) return undefined
+          return { selections, state: { ...previous, currentHp: 8 } }
+        })
+        expect(store.commitSessionAndSelections(draft.id, update)).toBe(true)
+        expect(store.drafts.find(item => item.id === draft.id)?.selections).toEqual(selections)
+        expect(DraftStorageService.loadAll().find(item => item.id === draft.id)).toMatchObject({ name: '最新名称', selections })
+        expect(DraftStorageService.loadAll().find(item => item.id === other.id)?.selections).toEqual([])
+        expect(SessionStateStorageService.load(draft.id)?.currentHp).toBe(8)
+        expect(SessionStateStorageService.load(other.id)?.currentHp).toBe(5)
+        expect(store.activeDraftId).toBe(other.id)
+        await nextTick()
+        expect(saveDrafts).toHaveBeenCalledTimes(1)
+        store.updateDraft({ name: '后续修改' })
+        await nextTick()
+        expect(saveDrafts).toHaveBeenCalledTimes(2)
+      } finally {
+        saveDrafts.mockRestore()
+      }
+    })
+
+    it.each(['session', 'drafts', 'drafts-without-session'] as const)('%s 写入失败时保留原有草稿与会话', async (failure) => {
+      const store = useCharacterDraftsStore()
+      const draft = store.createDraft('5e-2024')
+      const other = store.createDraft()
+      await nextTick()
+      if (failure !== 'drafts-without-session') SessionStateStorageService.save(session(draft.id))
+      SessionStateStorageService.save(session(other.id))
+      const previousDrafts = DraftStorageService.loadAll()
+      const previousSessions = SessionStateStorageService.loadAll()
+      const saveDrafts = vi.spyOn(DraftStorageService, 'saveAll')
+      const saveSession = vi.spyOn(SessionStateStorageService, 'save')
+      if (failure === 'session') saveSession.mockImplementationOnce(() => { throw new Error('写入失败') })
+      else saveDrafts.mockImplementationOnce(() => { throw new Error('写入失败') })
+      try {
+        expect(store.commitSessionAndSelections(draft.id, () => ({ selections, state: session(draft.id, 8) }))).toBe(false)
+        await nextTick()
+        expect(store.drafts.find(item => item.id === draft.id)?.selections).toEqual([])
+        expect(DraftStorageService.loadAll()).toEqual(previousDrafts)
+        expect(SessionStateStorageService.load(draft.id)).toEqual(previousSessions.find(item => item.draftId === draft.id))
+        expect(SessionStateStorageService.load(other.id)).toEqual(previousSessions.find(item => item.draftId === other.id))
+        expect(saveDrafts).toHaveBeenCalledTimes(failure === 'session' ? 0 : 1)
+      } finally {
+        saveDrafts.mockRestore()
+        saveSession.mockRestore()
+      }
+    })
+
+    it('回调拒绝、抛错或草稿删除后不写入任何存储', async () => {
+      const store = useCharacterDraftsStore()
+      const draft = store.createDraft()
+      await nextTick()
+      const saveDrafts = vi.spyOn(DraftStorageService, 'saveAll')
+      const saveSession = vi.spyOn(SessionStateStorageService, 'save')
+      const loadSession = vi.spyOn(SessionStateStorageService, 'load')
+      const callback = vi.fn(() => ({ selections, state: session(draft.id) }))
+      try {
+        expect(store.commitSessionAndSelections(draft.id, () => undefined)).toBe(false)
+        expect(store.commitSessionAndSelections(draft.id, () => { throw new Error('拒绝') })).toBe(false)
+        loadSession.mockImplementationOnce(() => { throw new Error('读取失败') })
+        expect(store.commitSessionAndSelections(draft.id, callback)).toBe(false)
+        expect(store.drafts[0]?.selections).toEqual([])
+        expect(store.deleteDraft(draft.id)).toBe(true)
+        await nextTick()
+        expect(store.commitSessionAndSelections(draft.id, callback)).toBe(false)
+        await nextTick()
+        expect(callback).not.toHaveBeenCalled()
+        expect(saveDrafts).not.toHaveBeenCalled()
+        expect(saveSession).not.toHaveBeenCalled()
+        expect(DraftStorageService.loadAll()).toEqual([])
+        expect(SessionStateStorageService.load(draft.id)).toBeUndefined()
+      } finally {
+        saveDrafts.mockRestore()
+        saveSession.mockRestore()
+        loadSession.mockRestore()
+      }
+    })
   })
 
   it('新建按本设备偏好解析版本，已有构筑不能原地改版（B09-01）', () => {

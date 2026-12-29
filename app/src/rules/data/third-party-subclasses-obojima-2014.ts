@@ -1,8 +1,20 @@
-import type { SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types/rules'
+import type { RuleOption, SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types/rules'
 
-/** 《胧忆岛》第三方子职（2014 口径）。仅登记选择与展示所需元数据与原创中文摘要，效果不进入自动计算。 */
+/** 《胧忆岛》第三方子职（2014 口径）。固定授予与独立计数按核验数据结算，条件效果与临时选择手动处理。 */
 
 const OBOJIMA = ['tp-obojima-index'] as const
+
+/** §5260：长时药效仅影响抵抗所选状态的豁免检定。 */
+export const lingeringEffectOptions2014: readonly RuleOption[] = ([
+  ['blinded', '目盲'], ['charmed', '魅惑'], ['exhaustion', '力竭'], ['frightened', '恐慌'], ['paralyzed', '麻痹'],
+  ['petrified', '石化'], ['poisoned', '中毒'], ['prone', '倒地'], ['restrained', '束缚'], ['stunned', '震慑'],
+] as const).map(([id, name]) => ({
+  id: `tp-obojima-barbarian-brewed-lingering-effects-${id}`,
+  name,
+  description: `对抗${name}状态的豁免检定具有优势，狂暴以外也生效。完成长休时可改选状态。`,
+  status: 'selectable',
+  sourceIds: OBOJIMA,
+}))
 
 /** 2014 各职业的子职选择等级。 */
 const SELECTION_LEVELS: Readonly<Record<string, number>> = {
@@ -186,7 +198,7 @@ const seeds: readonly SubclassSeed[] = [
       { slug: 'belly-concoction', name: '腹中精酿', englishName: 'Belly Concoction', level: 3, kind: 'choice', summary: '3级起每次进入狂暴可从战斗、实用、妙想三种精酿中重选一种并获得其效果。', description: '从3级开始，你能在体内酿造魔法药剂，每次进入狂暴时从战斗、实用、妙想三种精酿中重选一种：战斗令肉体如橡胶，被远程攻击命中时可用反应大幅减伤（1d12＋体质＋野蛮人等级）并延长触及、追加伤害；实用可用附赠动作吞下物件并消耗生命骰治疗，次数为熟练加值；妙想每回合开始随机获得短距传送、以暗蚀伤害换取检定加值或立即协助。' },
       { slug: 'side-effects', name: '副作用', englishName: 'Side Effects', level: 3, kind: 'passive', summary: '3级起因长期摄入魔法原料而习得魔法伎俩与奇术两个戏法。', description: '从3级开始，由于你已经摄入了不计其数的魔法原料，你因而受到一些魔法副作用的影响：你习得戏法魔法伎俩与奇术，可随时施展它们制造细微的魔法效果。' },
       { slug: 'quick-brew', name: '快速酿造', englishName: 'Quick Brew', level: 6, kind: 'bonus-action', summary: '6级起选定一种普通品质魔药，可用附赠动作启动其效应，每次长休一次。', description: '从6级开始，你学会更好地控制腹中精酿：选择一种你通常会饮用的普通品质魔药，并可用一个附赠动作启动该魔药的效应。一旦启动，你须完成一次长休才能再次使用。若魔药的效应要求豁免，其DC等于8＋你的熟练加值＋你的体质调整值。每当你在此职业提升一级，你可以把所选魔药更换为另一种。' },
-      { slug: 'lingering-effects', name: '长时药效', englishName: 'Lingering Effects', level: 10, kind: 'passive', summary: '10级起每次长休后选定一种状态，你在对抗该状态的豁免中具有优势。', description: '10级时，你腹中恒久存在的秘酿效力即使在你不处于狂暴状态时也会带来好处。当你完成一次长休后，从目盲、魅惑、力竭、恐慌、麻痹、石化、中毒、倒地、束缚、震慑中选择一种状态；在你以此特性改选其他状态之前，你在对抗该状态的豁免检定中具有优势。' },
+      { slug: 'lingering-effects', name: '长时药效', englishName: 'Lingering Effects', level: 10, kind: 'choice', summary: '10级起每次长休后选定一种状态，你在对抗该状态的豁免中具有优势。', description: '10级时，你腹中恒久存在的秘酿效力即使在你不处于狂暴状态时也会带来好处。当你完成一次长休后，从目盲、魅惑、力竭、恐慌、麻痹、石化、中毒、倒地、束缚、震慑中选择一种状态；在你以此特性改选其他状态之前，你在对抗该状态的豁免检定中具有优势。' },
       { slug: 'mighty-quick-brew', name: '强力快速酿造', englishName: 'Mighty Quick Brew', level: 14, kind: 'passive', summary: '14级起使用快速酿造时额外习得一种普通魔药与一种非普通魔药。', description: '自14级开始，你在使用快速酿造特性时额外习得一种普通品质魔药和一种非普通品质魔药，可选的启动效果随之扩充。每当你在此职业提升一级，你可以把所选魔药更换为另一种。' },
     ],
   },
@@ -210,6 +222,42 @@ const seeds: readonly SubclassSeed[] = [
   },
 ]
 
+// §5251—5261。面具、形态和逐次激活效果手动处理；不重复登记职业共享的激励、气与神力。
+const levels = (value: (level: number) => number) => Array.from({ length: 20 }, (_, i) => value(i + 1))
+const long = { resource: { maxByLevel: levels(() => 1), recovery: 'long-rest' } } as const
+const short = { resource: { maxByLevel: levels(() => 1), recovery: 'short-rest' } } as const
+const effects: Readonly<Record<string, Partial<SubclassFeature>>> = {
+  'barbarian/brewed/lingering-effects': { requiresChoice: true, optionIds: lingeringEffectOptions2014.map(option => option.id) },
+  'bard/mask/many-masked-performance': long,
+  'bard/mask/gift-of-theatre': short,
+  'paladin/river/form-of-the-river': long,
+  'druid/petal/petal-beast-mimicry': { resource: { recovery: 'long-rest', maxByLevel: levels(l => l >= 16 ? 4 : l >= 11 ? 3 : 2) } },
+  'druid/petal/spirit-of-obojima': { resource: { ...long.resource, note: '仅用于花墙。' } },
+  'druid/petal/winds-of-revival': long,
+  'fighter/bound-spirit/channel-essence': { dicePool: { die: 'd6', recovery: 'short-rest', diceByLevel: levels(l => l >= 18 ? 8 : l >= 15 ? 7 : l >= 10 ? 6 : l >= 7 ? 5 : 4) } },
+  'fighter/bound-spirit/object-channeling': { resource: { recovery: 'short-rest', maxByLevel: levels(() => 1), usesProficiencyBonus: { fromClassLevel: 7 } } },
+  'sorcerer/ghost-blood/ogre-manipulation': long,
+  'sorcerer/ghost-blood/transformation': long,
+  'wizard/origami/an-arcane-art': { resource: { recovery: 'long-rest', usesProficiencyBonus: true, maxByLevel: levels(l => 2 + Math.floor((l - 1) / 4)) } },
+  'wizard/origami/arcane-refresh': long,
+  'ranger/eroding/second-manifestation': { resource: { recovery: 'long-rest', usesProficiencyBonus: { divisor: 2 } } },
+  'ranger/eroding/third-manifestation': short,
+  'ranger/eroding/fifth-manifestation': { resource: { recovery: 'long-rest', maxByLevel: levels(() => 2), note: '第二次的副作用手动结算。' } },
+  'rogue/waxwork/wax-enchantments': { resource: { recovery: 'short-rest', unit: '点', maxByLevel: levels(l => l) } },
+  'rogue/waxwork/spirit-flame': long,
+  'barbarian/brewed/quick-brew': long,
+  'warlock/lantern/illuminating-aura': { resource: { recovery: 'short-rest', maxByLevel: levels(l => l < 14 ? 1 : 0) } },
+  'warlock/lantern/revealing-light': short,
+  'warlock/lantern/dangerous-tool': long,
+  'warlock/lantern/brilliant-illumination': short,
+  'warlock/lantern/brighter-still': { resource: { ...long.resource, note: '仅寻路术，启明灵光不限次。' } },
+}
+const spells = (list: string) => list.split(' ').map(id => 'spell-2014-' + id)
+const prepared: Readonly<Record<string, NonNullable<SubclassRule['alwaysPreparedSpellIdsByLevel']>>> = {
+  river: { 3: spells('bless whelm-weapon'), 5: spells('find-steed lesser-restoration'), 9: spells('water-breathing water-walk'), 13: spells('freedom-of-movement control-water'), 17: spells('mass-cure-wounds submerge') },
+  origami: { 2: spells('find-familiar'), 10: spells('unseen-servant') },
+}
+
 export const obojimaSubclasses2014: readonly SubclassRule[] = seeds.map((seed) => {
   const id = `subclass-2014-tp-obojima-${seed.classSlug}-${seed.slug}`
   const features: readonly SubclassFeature[] = seed.features.map((feature) => ({
@@ -221,6 +269,7 @@ export const obojimaSubclasses2014: readonly SubclassRule[] = seeds.map((seed) =
     summary: feature.summary,
     description: feature.description,
     kind: feature.kind,
+    ...effects[seed.classSlug + '/' + seed.slug + '/' + feature.slug],
     status: 'selectable',
     sourceIds: OBOJIMA,
   }))
@@ -236,5 +285,7 @@ export const obojimaSubclasses2014: readonly SubclassRule[] = seeds.map((seed) =
     availability: 'player',
     sourceIds: OBOJIMA,
     features,
+    alwaysPreparedSpellIdsByLevel: prepared[seed.slug],
+    spellbookSpellIds: seed.slug === 'lantern' ? spells('faerie-fire identify locate-object swallow-magic daylight nondetection guardian-of-faith locate-creature create-spirit-train-stop tamh-gon-s-fiery-festival-feast') : undefined,
   }
 })

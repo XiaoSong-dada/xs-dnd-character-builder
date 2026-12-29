@@ -1,3 +1,7 @@
+import { kindredOptions } from '@/rules/data/kindred-2024'
+import { monsterHunterOptions } from '@/rules/data/monster-hunter-2024'
+import { gunslingerOptions, gunslingerItems } from '@/rules/data/gunslinger-2024'
+import { pugilistOptions } from '@/rules/data/pugilist-2024'
 import { isRulesetId } from '@/rules/ruleset-ids'
 export { isRulesetId, isRulesetOpen, OPEN_RULESETS } from '@/rules/ruleset-ids'
 import { createRulesRepository } from '@/rules/repository-builder'
@@ -5,11 +9,15 @@ import { rulesRepository2014 } from '@/rules/repository'
 import { emptyBundle, toRuleSource } from '@/rules/custom-content'
 import { mergeCustomContent } from '@/rules/custom-content-merge'
 import { artificerOptions2024 } from '@/rules/data/ua-artificer-2024'
+import { eeToolOptions, eeFeats, eeSpells, eeCapstones } from '@/rules/data/exploring-eberron-2024'
+import { efaOptions, efaSpell, efaItems } from '@/rules/data/efa-artificer-2024'
+import { officialRevisionOptions2024 } from '@/rules/data/official-revisions-2024'
 import { uaFrSubclassOptions2024 } from '@/rules/data/ua-fr-subclasses-2024'
 import { uaSubclassUpdateOptions2024 } from '@/rules/data/ua-subclass-update-2024'
 import { uaHorrorOptions2024 } from '@/rules/data/ua-horror-2024'
 import { uaArcaneOptions2024 } from '@/rules/data/ua-arcane-subclasses-2024'
 import { uaCataclysmOptions2024 } from '@/rules/data/ua-cataclysm-2024'
+import { villainousFeats } from '@/rules/data/villainous-options-2024'
 import { uaFeats2024 } from '@/rules/data/ua-feats-2024'
 import { psionOptions2024 } from '@/rules/data/psion-2024'
 import { psionSpells2024 } from '@/rules/data/psion-spells-2024'
@@ -18,6 +26,8 @@ import { uaSpells2024 } from '@/rules/data/ua-spells-2024'
 import { classes2024 } from '@/rules/data/classes-2024'
 import { sources2024 } from '@/rules/data/sources-2024'
 import { subclassOptions2024, subclasses2024 } from '@/rules/data/subclasses-2024'
+import { primordialOptions } from '@/rules/data/subclasses-new-ua-2024'
+import { manifestBlowOptions } from '@/rules/data/subclasses-exploring-eberron-2024'
 import { skillOptions2024 } from '@/rules/data/skill-options-2024'
 import { barbarianOptions2024 } from '@/rules/data/barbarian-2024'
 import { bardOptions2024 } from '@/rules/data/bard-2024'
@@ -38,6 +48,7 @@ import { crookedMoonSpecies2024, valdasSpireSpecies2024 } from '@/rules/data/rac
 import { exploringEberronSpecies2024 } from '@/rules/data/races-exploring-eberron-2024'
 import { beyondDropsSpecies2024 } from '@/rules/data/species-beyond-drops-2024'
 import { uaUnderdarkSpecies2024 } from '@/rules/data/species-ua-underdark-2024'
+import { partnerSpecies2024, partnerSpeciesFeatures2024, partnerSpeciesOptions2024 } from '@/rules/data/species-partners-2024'
 import { speciesTraits2024 } from '@/rules/data/species-traits-2024'
 import { abilityImprovementOptions2024, featChoiceOptions2024, feats2024 } from '@/rules/data/feats-2024'
 import { thirdPartyOriginFeats2024 } from '@/rules/data/third-party-feats-2024'
@@ -54,6 +65,7 @@ import { vtmBloodlineFeats2024, vtmEpicBoonFeats2024 } from '@/rules/data/third-
 import { thirdPartyItems2024 } from '@/rules/data/third-party-items-2024'
 import { spellListOptions2024, speciesSpellAbilityOptions2024 } from '@/rules/data/spell-lists-2024'
 import { spells2024 } from '@/rules/data/spells-2024'
+import { companionSpells2024 } from '@/rules/data/companion-spells-2024'
 import { legacySpells2024 } from '@/rules/data/generated/spells-2024-legacy'
 import type { RuleSource, RulesetId } from '@/types/character'
 import type { CustomContentBundle } from '@/types/custom-content'
@@ -66,8 +78,8 @@ export class UnsupportedRulesetError extends Error {
   }
 }
 
-/** 2024 全部法术（PHB 2024 + UA + 旧扩展镜像）；职业法表按 classIds 合并，来源开关在候选池阶段过滤。 */
-const allSpells2024 = [...spells2024, ...uaSpells2024, ...psionSpells2024, ...legacySpells2024]
+/** 2024 法术按职业与来源进入候选池。 */
+const allSpells2024 = [...spells2024, ...uaSpells2024, efaSpell, ...eeSpells, ...psionSpells2024, ...legacySpells2024, ...companionSpells2024]
 
 const classes2024WithSpellPools = classes2024.map((classRule) => classRule.spellcasting
   ? {
@@ -85,21 +97,21 @@ export const rulesRepository2024 = createRulesRepository('5e-2024', {
   sources: sources2024,
   classes: classes2024WithSpellPools,
   subclasses: subclasses2024,
-  races: [...races2024.map(withLorwynElfLineages), ...officialSpecies2024, ...crookedMoonSpecies2024, ...valdasSpireSpecies2024, ...exploringEberronSpecies2024, ...beyondDropsSpecies2024, ...uaUnderdarkSpecies2024],
+  races: [...races2024.map(withLorwynElfLineages), ...officialSpecies2024, ...crookedMoonSpecies2024, ...valdasSpireSpecies2024, ...exploringEberronSpecies2024, ...beyondDropsSpecies2024, ...uaUnderdarkSpecies2024, ...partnerSpecies2024],
   backgrounds: backgrounds2024,
-  raceFeatures: [...speciesTraits2024, ...officialSpeciesFeatures2024],
+  raceFeatures: [...speciesTraits2024, ...officialSpeciesFeatures2024, ...partnerSpeciesFeatures2024],
   backgroundFeatures: [],
-  options: [...abilityImprovementOptions2024, ...featChoiceOptions2024, ...spellListOptions2024, ...speciesSpellAbilityOptions2024, ...damageResistanceOptions2024, ...[darkGiftCategoryNote2024], ...feats2024, ...skillOptions2024, ...officialSpeciesOptions2024, ...subclassOptions2024, ...barbarianOptions2024, ...bardOptions2024, ...clericOptions2024, ...druidOptions2024, ...fighterOptions2024, ...monkOptions2024, ...rangerOptions2024, ...sorcererOptions2024, ...warlockOptions2024, ...artificerOptions2024, ...uaFrSubclassOptions2024, ...uaSubclassUpdateOptions2024, ...uaHorrorOptions2024, ...uaArcaneOptions2024, ...uaCataclysmOptions2024, ...psionOptions2024],
+  options: [...abilityImprovementOptions2024, ...featChoiceOptions2024, ...spellListOptions2024, ...speciesSpellAbilityOptions2024, ...damageResistanceOptions2024, ...[darkGiftCategoryNote2024], ...feats2024, ...skillOptions2024, ...officialSpeciesOptions2024, ...partnerSpeciesOptions2024, ...kindredOptions, ...monsterHunterOptions, ...gunslingerOptions, ...pugilistOptions, ...subclassOptions2024, ...manifestBlowOptions, ...primordialOptions, ...barbarianOptions2024, ...bardOptions2024, ...clericOptions2024, ...druidOptions2024, ...fighterOptions2024, ...monkOptions2024, ...rangerOptions2024, ...sorcererOptions2024, ...warlockOptions2024, ...artificerOptions2024, ...efaOptions, ...eeCapstones, ...eeToolOptions, ...officialRevisionOptions2024, ...uaFrSubclassOptions2024, ...uaSubclassUpdateOptions2024, ...uaHorrorOptions2024, ...uaArcaneOptions2024, ...uaCataclysmOptions2024, ...psionOptions2024],
   feats: [
     ...feats2024,
-    ...uaFeats2024,
+    ...uaFeats2024, ...villainousFeats,
     ...faerunOriginFeats2024,
     ...arcanaUnleashedOriginFeats2024,
     ...ravenloftDarkGiftFeats2024,
     ...vtmOriginFeats2024,
     ...steinhardtOriginFeats2024,
     ...beyondDropsFeats2024,
-    ...thirdPartyOriginFeats2024,
+    ...thirdPartyOriginFeats2024, ...eeFeats,
     // G3-I4：第三方专长逐书并入（来源默认关闭）
     ...cthulhuTorchlightFeats2024,
     ...crookedMoonFeats2024,
@@ -109,10 +121,10 @@ export const rulesRepository2024 = createRulesRepository('5e-2024', {
     ...vtmBloodlineFeats2024,
     ...vtmEpicBoonFeats2024,
   ],
-  equipment: [...equipmentWithPacks2024, ...magicItems2024, ...uaMagicItems2024, ...thirdPartyItems2024],
+  equipment: [...equipmentWithPacks2024, ...gunslingerItems, ...magicItems2024, ...uaMagicItems2024, ...efaItems, ...thirdPartyItems2024],
   classStartingEquipment: classStartingEquipment2024,
   backgroundStartingEquipment: backgroundStartingEquipment2024,
-  spells: [...spells2024, ...uaSpells2024, ...psionSpells2024, ...legacySpells2024],
+  spells: allSpells2024,
   weaponMasteries: weaponMasteries2024,
 })
 

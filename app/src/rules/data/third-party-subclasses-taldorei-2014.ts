@@ -1,8 +1,9 @@
+import { pool } from '@/rules/data/partner-class-builder'
 import type { SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types/rules'
 
 /**
  * G3-I2：《塔尔多雷》(Tal'Dorei Campaign Setting Reborn) 第三方子职（2014 口径，9 条）。
- * 仅登记选择与展示所需元数据与原创中文摘要，效果不进入自动计算；
+ * 已登记明确的常备、熟练与可消耗资源，目标及环境条件按说明手动处理；
  * 来源 `tp-taldorei-index` 为第三方合作内容，默认关闭、需 DM 同意。
  *
  * 收录口径：
@@ -192,6 +193,38 @@ const seeds: readonly SubclassSeed[] = [
   },
 ]
 
+const short = { resource: pool('short-rest', 1) }
+const long = { resource: pool('long-rest', 1) }
+const spells = (ids: string) => ids.split(' ').map(id => 'spell-2014-' + id)
+// §4793、4794、4796、4799—4803、4807。附加代价（诗人激励、蓄能符文等）与触发重置手动处理。
+const effects: Readonly<Record<string, Partial<SubclassFeature>>> = {
+  'tragedy/sorrowful-fate': short,
+  'tragedy/impending-misfortune': short,
+  'tragedy/nimbus-of-pathos': long,
+  'open-sea/mythic-swashbuckler': long,
+  'blight/defile-ground': short,
+  'blight/blighted-shape': { fixedSkillProficiencies: ['skill-intimidation'] },
+  'blight/call-of-the-shadowseeds': { resource: { recovery: 'long-rest', usesProficiencyBonus: true } },
+  'runechild/sigilic-augmentation': { resource: { ...long.resource, note: '仅追踪用于豁免的次数，普通属性检定仅消耗符文。' } },
+  'runechild/runic-torrent': short,
+  'runechild/arcane-exemplar': long,
+  'cobalt-soul/mystical-erudition': { languageChoices: 1, grantsChosenSkillProficiency: true, grantsExpertiseInAlreadyProficientChosenSkills: true, requiresChoice: true,
+    optionIds: ['skill-arcana', 'skill-history', 'skill-investigation', 'skill-nature', 'skill-religion'], uniqueGroup: 'cobalt-soul-erudition' },
+  'blood-magic/bond-of-mutual-suffering': { resource: pool('short-rest', l => l >= 14 ? 2 : 1) },
+  'blood-magic/glyph-of-hemorrhaging': short,
+  'moon/clarity-of-catha': { resource: { recovery: 'long-rest', usesProficiencyBonus: true } },
+  'moon/eclipse-of-ill-omen': long,
+  'blood/bonus-proficiencies': { weaponTraining: { categories: ['martial'] } },
+  'blood/sanguine-recall': long,
+  'blood/vascular-corruption-aura': long,
+}
+const prepared: Readonly<Record<string, NonNullable<SubclassRule['alwaysPreparedSpellIdsByLevel']>>> = {
+  'open-sea': { 3: spells('create-or-destroy-water expeditious-retreat'), 5: spells('augury misty-step'), 9: spells('call-lightning freedom-of-the-wave'), 13: spells('control-water freedom-of-movement'), 17: spells('commune-with-nature freedom-of-the-wind') },
+  runechild: { 1: spells('longstrider protection-from-evil-and-good'), 3: spells('lesser-restoration protection-from-poison'), 5: spells('glyph-of-warding magic-circle'), 7: spells('death-ward freedom-of-movement'), 9: spells('greater-restoration telekinesis') },
+  moon: { 1: spells('faerie-fire silent-image'), 3: spells('invisibility moonbeam'), 5: spells('hypnotic-pattern major-image'), 7: spells('greater-invisibility hallucinatory-terrain'), 9: spells('dream passwall') },
+  blood: { 1: spells('false-life sleep'), 3: spells('hold-person ray-of-enfeeblement'), 5: spells('haste slow'), 7: spells('blight stoneskin'), 9: spells('dominate-person hold-monster') },
+}
+
 export const taldoreiSubclasses2014: readonly SubclassRule[] = seeds.map((seed) => {
   const id = `subclass-2014-tp-tal-${seed.classSlug}-${seed.slug}`
   const features: readonly SubclassFeature[] = seed.features.map((feature) => ({
@@ -203,6 +236,7 @@ export const taldoreiSubclasses2014: readonly SubclassRule[] = seeds.map((seed) 
     summary: feature.summary,
     description: feature.description,
     kind: feature.kind,
+    ...effects[seed.slug + '/' + feature.slug],
     status: 'selectable',
     sourceIds: TAL_DOREI,
   }))
@@ -217,6 +251,10 @@ export const taldoreiSubclasses2014: readonly SubclassRule[] = seeds.map((seed) 
     status: 'selectable',
     availability: 'player',
     sourceIds: TAL_DOREI,
-    features,
+    alwaysPreparedSpellIdsByLevel: prepared[seed.slug],
+    features: features.flatMap(f => f.id.endsWith('-mystical-erudition') ? [f, ...[11, 17].map(level => ({
+      ...f, level, id: f.id + '-' + level, name: '神秘博学（' + level + '级）',
+      summary: '再选择一门语言和另一项知识技能，已熟练可改为专精。',
+    }))] : [f]).sort((a, b) => a.level - b.level),
   }
 })

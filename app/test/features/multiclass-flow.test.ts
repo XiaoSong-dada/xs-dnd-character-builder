@@ -122,25 +122,27 @@ describe('MC-F03 情景清单', () => {
     expect(getMulticlassSpellcastingLevel(draft).casterLevel).toBe(6)
   })
 
-  it('职业数不受上限约束（决策 D9）：13 个已登记职业各 1 级全部合法', () => {
+  it('职业数不受上限约束（决策 D9）：所有已登记职业各 1 级全部合法', () => {
     const repository = getRulesRepository('5e-2014')
     const all = repository.classes.filter((item) => item.ruleset === '5e-2014').map((item) => ({ classId: item.id, level: 1 }))
-    expect(all).toHaveLength(13)
+    const extra = ['class-2014-blood-hunter', 'class-2014-illrigger']
+    expect(all.filter(entry => !extra.includes(entry.classId))).toHaveLength(13)
+    expect(all).toHaveLength(13 + extra.length)
     const draft = mc(all)
-    expect(draft.targetLevel).toBe(13)
-    expect(getClassEntries(draft)).toHaveLength(13)
+    expect(draft.targetLevel).toBe(all.length)
+    expect(getClassEntries(draft)).toHaveLength(all.length)
     // 职业数本身不产生任何问题（D9：上限只由「总等级 ≤ 20」与「每职业 ≥ 1 级」两条规则约束）；
     // 其余问题都是尚未完成的车卡内容（技能、子职、法术选择），与职业数无关。
     const allocationIssues = validateDraft(draft).filter((issue) => issue.id.startsWith('multiclass-'))
     expect(allocationIssues.filter((issue) => issue.severity === 'error')).toEqual([])
-    // 唯一的提示级问题来自奇械师：它的来源扩展书默认关闭，先决条件暂不判定（不阻断）
-    expect(allocationIssues.map((issue) => issue.id)).toEqual(['multiclass-prerequisite-pending-class-2014-artificer'])
+    // 奇械师和第三方职业的来源扩展书默认关闭，先决条件暂不判定（不阻断）
+    expect(allocationIssues.map((issue) => issue.id).sort()).toEqual(['class-2014-artificer', ...extra].map(id => 'multiclass-prerequisite-pending-' + id).sort())
   })
 
   it('等级数学上限：20 个职业各 1 级合法，21 级被拒绝', () => {
-    // 仓库现有 13 个 2014 职业，这里用占位 id 补足 20 项以验证规则层上限（而非数据条数）。
+    // 根据现有 2014 职业数，这里用占位 id 补足 20 项以验证规则层上限（而非数据条数）。
     const real = getRulesRepository('5e-2014').classes.filter((item) => item.ruleset === '5e-2014').map((item) => ({ classId: item.id, level: 1 }))
-    const placeholders = Array.from({ length: 7 }, (_, index) => ({ classId: `class-2014-placeholder-${index}`, level: 1 }))
+    const placeholders = Array.from({ length: 20 - real.length }, (_, index) => ({ classId: `class-2014-placeholder-${index}`, level: 1 }))
     const twenty = [...real, ...placeholders]
     expect(twenty).toHaveLength(20)
     const draft = mc(twenty)

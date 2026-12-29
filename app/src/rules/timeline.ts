@@ -1,3 +1,5 @@
+import { grimoireLanguages } from '@/rules/data/monster-hunter-2024'
+import { eeReplacement, eeCapstoneFor } from '@/rules/data/exploring-eberron-2024'
 import { getRulesRepository } from '@/rules/repositories'
 import { FEAT_OPTION_IDS } from '@/rules/data/feats-2014'
 import { buildManualFeatChoiceCheckpoints, getFeatPool } from '@/rules/feats'
@@ -7,7 +9,7 @@ import { getSpeciesChoiceCheckpoints } from '@/rules/origins'
 import type { CheckpointKind, ChoiceCheckpoint, RulesRepository } from '@/types/rules'
 import type { CharacterDraft, ChoiceSelection, ManualFeatGrant, RulesetId } from '@/types/character'
 import type { ClassLevelEntry } from '@/types/multiclass'
-import { SKILL_IDS } from '@/rules/derive'
+import { proficiencyBonus, SKILL_IDS } from '@/rules/derive'
 
 const variantHumanCheckpoint: ChoiceCheckpoint = {
   id: 'race-2014-human-variant-feat-1',
@@ -23,6 +25,7 @@ const variantHumanCheckpoint: ChoiceCheckpoint = {
 }
 
 export interface TimelineContext {
+  readonly speciesSizeChoice?: 'small' | 'medium'
   readonly subraceId?: string
   /** 已选子职：用于追加该子职需要玩家完成的特性选择检查点。 */
   readonly subclassId?: string
@@ -96,6 +99,7 @@ function buildSubclassCheckpoint(
   // 子职候选由当前规则集仓库提供；DM 专用与未接入（unavailable）条目不进入普通车卡。
   const candidates = repository.subclasses.filter((subclass) =>
     subclass.classId === classId
+    && isSourceEnabled(repository.getClass(classId)?.sourceIds ?? [], enabledSourceIds, repository)
     && subclass.availability !== 'dm-only'
     && subclass.status !== 'unavailable'
     && (enabledSourceIds === undefined || isSourceEnabled(subclass.sourceIds, enabledSourceIds, repository)))
@@ -136,6 +140,8 @@ function withOptionPresentation(checkpoint: ChoiceCheckpoint): ChoiceCheckpoint 
 function buildSubclassFeatureCheckpoints(
   subclassId: string,
   repository: RulesRepository,
+  classLevel: number,
+  totalLevel: number,
   enabledSourceIds?: readonly string[],
 ): readonly ChoiceCheckpoint[] {
   return (repository.getSubclass(subclassId)?.features ?? [])
@@ -143,30 +149,38 @@ function buildSubclassFeatureCheckpoints(
       feature.requiresChoice
       && ((feature.optionIds?.length ?? 0) > 0 || (feature.featCategories?.length ?? 0) > 0 || Boolean(feature.candidateKind)),
     )
-    .map((feature) => ({
-      id: `subclass-feature-${feature.id}`,
-      level: feature.level,
-      step: 'timeline' as const,
-      kind: 'subclass-feature' as const,
-      title: `选择${feature.name}`,
-      description: feature.summary,
-      required: true,
-      minSelections: feature.minSelections ?? 1,
-      maxSelections: feature.maxSelections ?? 1,
-      optionIds: feature.optionIds?.length
-        ? feature.optionIds.filter((id) => {
-            const option = repository.getOption(id)
-            return !option || enabledSourceIds === undefined || isSourceEnabled(option.sourceIds, enabledSourceIds, repository)
-          })
-        : feature.featCategories?.length
-          ? getFeatPool(repository, feature.featCategories, { level: feature.level, enabledSourceIds }).map((feat) => feat.id)
-          : [],
-      candidateKind: feature.candidateKind,
-      spellPool: feature.spellPool,
-      spellGrant: feature.spellGrant,
-      spellCastingTime: feature.spellCastingTime,
-      uniqueGroup: feature.uniqueGroup ?? (feature.optionIds?.length && feature.id.includes('arcane-shot') ? 'arcane-archer-shots' : undefined),
-    }))
+    .map((feature) => {
+      const counts = feature.selectionCountByLevel
+      const levelCount = counts?.length
+        ? Math.max(0, counts[Math.min(Math.max(1, Math.trunc(classLevel)), counts.length) - 1] ?? 0)
+        : undefined
+      const count = feature.selectionsByProficiency ? proficiencyBonus(totalLevel) : levelCount
+      return {
+        id: `subclass-feature-${feature.id}`,
+        level: feature.level,
+        step: 'timeline' as const,
+        kind: 'subclass-feature' as const,
+        title: `选择${feature.name}`,
+        description: feature.summary,
+        required: !feature.optionalChoice,
+        minSelections: feature.optionalChoice ? 0 : count ?? feature.minSelections ?? 1,
+        maxSelections: count ?? feature.maxSelections ?? 1,
+        optionIds: feature.optionIds?.length
+          ? feature.optionIds.filter((id) => {
+              const option = repository.getOption(id)
+              return !option || enabledSourceIds === undefined || isSourceEnabled(option.sourceIds, enabledSourceIds, repository)
+            })
+          : feature.featCategories?.length
+            ? getFeatPool(repository, feature.featCategories, { level: feature.level, enabledSourceIds }).map((feat) => feat.id)
+            : [],
+        candidateKind: feature.candidateKind,
+        weaponMasteryFilter: feature.weaponMasteryFilter,
+        spellPool: feature.spellPool,
+        spellGrant: feature.spellGrant,
+        spellCastingTime: feature.spellCastingTime,
+        uniqueGroup: feature.uniqueGroup ?? (feature.optionIds?.length && feature.id.includes('arcane-shot') ? 'arcane-archer-shots' : undefined),
+      }
+    })
 }
 
 /** 物种授予的起源专长检查点（2024 人类 Versatile）；候选池按类别与来源展开。 */
@@ -321,16 +335,23 @@ function buildFeatChoiceCheckpoints(
 function buildClassCheckpoints(
   classId: string,
   classLevel: number,
+  totalLevel: number,
   repository: RulesRepository,
   context: TimelineContext,
 ): readonly ChoiceCheckpoint[] {
   const classRule = repository.getClass(classId)
   if (!classRule) return []
+  if (classRule.sourceIds.some(id => repository.sources.some(source => source.id === id && source.contentKind === 'third-party'))
+    && !isSourceEnabled(classRule.sourceIds, context.enabledSourceIds, repository)) return []
   const subclassCheckpoint = buildSubclassCheckpoint(classId, repository, context.enabledSourceIds)
   const classCheckpoints = classRule.checkpoints.map((checkpoint) => {
     const resolved = checkpoint.kind === 'subclass' && subclassCheckpoint
       ? { ...checkpoint, optionIds: subclassCheckpoint.optionIds }
       : checkpoint
+    if (resolved.id === 'class-2024-monster-hunter-tongue-1') {
+      const targets = context.selections?.find(s => !s.invalidatedAt && s.checkpointId === 'class-2024-monster-hunter-grimoire-1')
+      return { ...resolved, optionIds: grimoireLanguages(targets?.optionIds ?? []) }
+    }
     if (resolved.featCategories?.length) {
       return {
         ...resolved,
@@ -346,9 +367,14 @@ function buildClassCheckpoints(
     classCheckpoints.push(subclassCheckpoint)
   }
   const subclassId = context.classSubclassIds?.[classId] ?? (context.classSubclassIds ? undefined : context.subclassId)
+  const variant = eeCapstoneFor(classId, subclassId, context.enabledSourceIds)
+  if (variant && subclassId && subclassCheckpoint?.optionIds.includes(subclassId)) classCheckpoints.push({
+    id: 'ee-capstone', step: 'timeline', kind: 'class-choice', title: '可选替换奇械之魂', level: 20,
+    description: '经 DM 同意可改用子职变体，留空保留奇械之魂。', required: false, minSelections: 0, maxSelections: 1, optionIds: [variant.id],
+  })
   return [
     ...classCheckpoints,
-    ...(subclassId ? buildSubclassFeatureCheckpoints(subclassId, repository, context.enabledSourceIds) : []),
+    ...(subclassId && subclassCheckpoint?.optionIds.includes(subclassId) ? buildSubclassFeatureCheckpoints(subclassId, repository, classLevel, totalLevel, context.enabledSourceIds) : []),
   ]
     .filter((checkpoint) => checkpoint.level <= classLevel)
     .map((checkpoint) => ({ ...checkpoint, classId, classLevel: checkpoint.level }))
@@ -376,13 +402,19 @@ export function buildTimeline(
   if (!repository.getClass(classId)) return []
   const entries = context.classes?.length ? context.classes : [{ classId, level: targetLevel }]
   const classCheckpoints = entries.flatMap((entry) =>
-    buildClassCheckpoints(entry.classId, entry.level, repository, context))
+    buildClassCheckpoints(entry.classId, entry.level, targetLevel, repository, context))
+  const background = context.backgroundId ? repository.getBackground(context.backgroundId) : undefined
+  const replacement = background && (!context.enabledSourceIds || isSourceEnabled(background.sourceIds, context.enabledSourceIds, repository))
+    ? eeReplacement(background, context.raceId, context.enabledSourceIds, repository.feats) : undefined
+  const replaced = replacement && context.selections?.some(s => !s.invalidatedAt && s.checkpointId === replacement.id
+    && s.optionIds.length === 1 && replacement.optionIds.includes(s.optionIds[0] ?? ''))
   const baseTimeline = [
+    ...(replacement ? [replacement] : []),
     ...(context.subraceId === 'race-2014-human-variant' ? [variantHumanCheckpoint] : []),
     ...(context.raceId ? buildSpeciesFeatCheckpoints(context.raceId, repository, context.enabledSourceIds) : []),
     ...(context.backgroundId ? buildBackgroundFeatCheckpoints(context.backgroundId, repository, context.enabledSourceIds) : []),
     ...buildSpeciesAbilityCheckpoints([context.subraceId, context.raceId], repository, context.enabledSourceIds),
-    ...getSpeciesChoiceCheckpoints({ raceId: context.raceId, subraceId: context.subraceId, enabledSourceIds: context.enabledSourceIds, selections: context.selections ?? [], targetLevel }, repository),
+    ...getSpeciesChoiceCheckpoints({ raceId: context.raceId, speciesSizeChoice: context.speciesSizeChoice, subraceId: context.subraceId, enabledSourceIds: context.enabledSourceIds, selections: context.selections ?? [], targetLevel }, repository),
     ...classCheckpoints,
   ]
     .filter((checkpoint) => checkpoint.level <= targetLevel)
@@ -394,8 +426,7 @@ export function buildTimeline(
         return !option || context.enabledSourceIds === undefined || isSourceEnabled(option.sourceIds, context.enabledSourceIds, repository)
       }),
     }))
-  const background = context.backgroundId ? repository.getBackground(context.backgroundId) : undefined
-  const fixedBackgroundParentId = background?.originFeatId
+  const fixedBackgroundParentId = !replaced && background?.originFeatId
     && !background.originFeatOptions?.length
     && !(background.originFeatChoices?.count)
     && repository.getFeat(background.originFeatId)?.choices?.length
@@ -459,6 +490,7 @@ export function buildTimelineForDraft(
   const classes = targetLevelOverride === undefined ? entries : scaleClassEntries(entries, targetLevel)
   return buildTimeline(primaryClassId, targetLevel, {
     subraceId: draft.subraceId,
+    speciesSizeChoice: draft.speciesSizeChoice,
     subclassId: draft.subclassId,
     classSubclassIds: getClassSubclassIds(draft),
     classes,

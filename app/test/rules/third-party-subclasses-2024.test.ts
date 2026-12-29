@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { rulesRepository2024 } from '@/rules/repositories'
 import { subclasses2024 } from '@/rules/data/subclasses-2024'
+import { exploringEberronSubclasses2024 } from '@/rules/data/subclasses-exploring-eberron-2024'
 import { cthulhuTorchlightSubclasses2024 } from '@/rules/data/third-party-subclasses-cthulhu-torchlight-2024'
 import { valdasSpireSubclasses2024 } from '@/rules/data/third-party-subclasses-valdas-spire-2024'
 import { floralDragonsSubclasses2024 } from '@/rules/data/third-party-subclasses-floral-dragons-2024'
@@ -49,7 +50,7 @@ const books: readonly BookCase[] = [
     sourceId: 'source-2024-tp-valdas-spire',
     subclasses: valdasSpireSubclasses2024,
     subclassCount: 12,
-    featureCount: 61,
+    featureCount: 62 + 3, // 原有特性 62 条，另登记肌肉法师三项独立拟法术计数。
     sampleEnglishNames: ['College of Masks', 'Oath of Revelry', 'Circle of the City', 'Dragon Domain', 'Future You Patron'],
     sampleClassId: 'class-2024-cleric',
     sampleSubclassId: 'subclass-2024-tp-vss-cleric-dragon',
@@ -113,7 +114,12 @@ describe('G3-I2 第三方 2024 子职', () => {
 
   it.each(books)('$label 的等级特性齐备、按等级升序且字段完整', (book) => {
     const features = book.subclasses.flatMap((subclass) => subclass.features)
-    expect(features).toHaveLength(book.featureCount)
+    const additionalTechniqueIds = book.sourceId === 'source-2024-tp-steinhardt'
+      ? ['combing', 'enucleation', 'hamstringing', 'nerve-scraping', 'throat-chop', 'tympanic-rupture'].map(slug => `tp-sh-ranger-torture-torturer-techniques-${slug}`) : []
+    const additionalTechniques = features.filter(feature => additionalTechniqueIds.includes(feature.id))
+    expect(additionalTechniques.map(feature => feature.id)).toEqual(additionalTechniqueIds)
+    for (const feature of additionalTechniques) expect(feature).toMatchObject({ level: 3, resource: { maxByLevel: [2], recovery: 'long-rest' } })
+    expect(features.filter(feature => !additionalTechniqueIds.includes(feature.id))).toHaveLength(book.featureCount)
     expect(new Set(features.map((feature) => feature.id)).size).toBe(features.length)
     for (const subclass of book.subclasses) {
       expect(subclass.features.length, subclass.id).toBeGreaterThanOrEqual(4)
@@ -131,11 +137,57 @@ describe('G3-I2 第三方 2024 子职', () => {
     }
   })
 
-  it.each(books)('$label 的子职不引入需要额外选项的数据（只登记摘要，不建 RuleOption）', (book) => {
+  it.each(books)('$label 额外戏法、丰收阶段、花型和人格面具创建选择节点', (book) => {
     for (const subclass of book.subclasses) {
       for (const feature of subclass.features) {
-        expect(feature.requiresChoice, feature.id).toBeUndefined()
-        expect(feature.optionIds, feature.id).toBeUndefined()
+        const grantsCantrips = /-(get-jinxed|saintly-revelations)$/.test(feature.id)
+        const harvestPhase = feature.id === 'tp-cm-cleric-harvest-domain-spells'
+        const floralForm = feature.id === 'tp-fgd-druid-blossom-floral-form'
+        const researchSkills = feature.id === 'tp-fgd-ranger-wildwarden-research-skills'
+        const personaOwned = feature.id === 'tp-vss-bard-persona-persona-masks'
+        const personaWorn = feature.id === 'tp-vss-bard-persona-worn-masks'
+        const communityAlmanac = feature.id === 'tp-cm-cleric-harvest-community-almanac'
+        const forbiddenKnowledge = feature.id === 'tp-cm-wizard-occultist-forbidden-knowledge'
+        const realityTear = feature.id === 'tp-cm-wizard-occultist-reality-tear'
+        const occultPresence = feature.id === 'tp-cm-wizard-occultist-occult-presence'
+        expect(Boolean(feature.requiresChoice), feature.id).toBe(grantsCantrips || harvestPhase || floralForm || researchSkills || personaOwned || personaWorn || communityAlmanac || forbiddenKnowledge || realityTear || occultPresence)
+        if (grantsCantrips) expect(feature.spellGrant?.alwaysPrepared, feature.id).toBe(true)
+        else if (harvestPhase) expect(feature.optionIds, feature.id).toHaveLength(3)
+        else if (floralForm) expect(feature.optionIds, feature.id).toHaveLength(21)
+        else if (occultPresence) expect(feature.optionIds, feature.id).toHaveLength(3)
+        else if (researchSkills) {
+          expect(feature.level, feature.id).toBe(3)
+          expect(feature.optionIds, feature.id).toEqual(['skill-history', 'skill-investigation', 'skill-nature'])
+          expect(feature.grantsChosenSkillProficiency, feature.id).toBe(true)
+          expect(feature.minSelections ?? 1).toBe(1)
+          expect(feature.maxSelections ?? 1).toBe(1)
+        }
+        else if (personaOwned) {
+          expect(feature.optionIds, feature.id).toHaveLength(9)
+          expect(feature.selectionCountByLevel).toEqual([0, 0, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5])
+          expect(feature.optionalChoice).toBeUndefined()
+        } else if (personaWorn) {
+          expect(feature.optionIds, feature.id).toHaveLength(9)
+          expect(feature.selectionCountByLevel).toEqual([0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2])
+          expect(feature.optionalChoice).toBe(true)
+        } else if (communityAlmanac) {
+          expect(feature.optionIds).toEqual(['skill-nature', 'skill-survival'])
+          expect(feature.grantsChosenSkillProficiency).toBe(true)
+          expect(feature.level).toBe(3)
+          expect(feature.minSelections ?? 1).toBe(1)
+          expect(feature.maxSelections ?? 1).toBe(1)
+        } else if (forbiddenKnowledge) {
+          expect(feature.optionIds).toBeUndefined()
+          expect(feature.candidateKind).toBe('spell-pool')
+          expect(feature.spellPool).toEqual({ level: 1, classIds: ['class-2024-warlock'] })
+          expect(feature.spellGrant).toEqual({ alwaysPrepared: true, ability: 'int' })
+        } else if (realityTear) {
+          expect(feature.optionIds).toBeUndefined()
+          expect(feature.candidateKind).toBe('spell-pool')
+          expect(feature.spellPool).toEqual({ maximumLevel: 3, includeCantrips: false, classIds: ['class-2024-warlock'] })
+          expect(feature.spellGrant).toEqual({ alwaysPrepared: true, freeCastings: 1, recovery: 'long-rest', ability: 'int' })
+        }
+        else expect(feature.optionIds, feature.id).toBeUndefined()
       }
       expect(rulesRepository2024.getOption(subclass.id)?.id, subclass.id).toBe(subclass.id)
     }
@@ -153,7 +205,7 @@ describe('G3-I2 第三方 2024 子职', () => {
   })
 
   it('全部第三方 2024 子职都已并入 subclasses2024，且不污染核心 48 条', () => {
-    const thirdParty = books.flatMap((book) => book.subclasses)
+    const thirdParty = [...books.flatMap((book) => book.subclasses), ...exploringEberronSubclasses2024]
     expect(new Set(subclasses2024.map((item) => item.id)).size).toBe(subclasses2024.length)
     for (const subclass of thirdParty) {
       expect(subclasses2024.filter((item) => item.id === subclass.id), subclass.id).toHaveLength(1)

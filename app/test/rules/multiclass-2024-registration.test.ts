@@ -19,7 +19,7 @@ import type { AbilityScores, CharacterDraft, ClassLevelEntry } from '@/types/cha
 
 const ABILITIES: AbilityScores = { str: 13, dex: 13, con: 13, int: 13, wis: 13, cha: 13 }
 
-/** 12 个 2024 核心职业 + UA 奇械师 + UA 灵能使。 */
+/** 12 个 2024 核心职业 + 两版奇械师 + UA 灵能使。 */
 const CLASSES_2024: readonly { readonly classId: string; readonly name: string; readonly full?: boolean }[] = [
   { classId: 'class-2024-barbarian', name: '野蛮人' },
   { classId: 'class-2024-bard', name: '吟游诗人', full: true },
@@ -33,6 +33,7 @@ const CLASSES_2024: readonly { readonly classId: string; readonly name: string; 
   { classId: 'class-2024-sorcerer', name: '术士', full: true },
   { classId: 'class-2024-warlock', name: '魔契师' },
   { classId: 'class-2024-wizard', name: '法师', full: true },
+  { classId: 'class-2024-efa-artificer', name: '奇械师（奇械锻炉）' },
   { classId: 'class-2024-ua-artificer', name: '奇械师（UA）' },
   { classId: 'class-2024-ua-psion', name: '灵能使（UA）' },
 ]
@@ -50,7 +51,7 @@ function mc(classes: readonly ClassLevelEntry[]): CharacterDraft {
 }
 
 describe('MC-D06 2024 职业可兼职且条目齐备', () => {
-  it('13 个 2024 职业（12 核心 + UA 奇械师）与灵能使都有兼职受训条目', () => {
+  it('2024 核心职业、两版奇械师与灵能使都有兼职受训条目', () => {
     for (const entry of CLASSES_2024) {
       expect(getRulesRepository('5e-2024').getClass(entry.classId), `${entry.name} 职业未登记`).toBeDefined()
       expect(multiclassProficiencyGrants2024[entry.classId], `${entry.name} 缺少兼职受训条目`).toBeDefined()
@@ -58,7 +59,7 @@ describe('MC-D06 2024 职业可兼职且条目齐备', () => {
     }
   })
 
-  it('13 个职业都能解析出兼职先决条件（含奇械师与灵能使）', () => {
+  it('全部职业都能解析出兼职先决条件（含奇械师与灵能使）', () => {
     for (const entry of CLASSES_2024) {
       const prerequisite = getMulticlassPrerequisite('5e-2024', entry.classId)
       expect(prerequisite, `${entry.name} 缺少兼职先决`).toBeDefined()
@@ -100,6 +101,7 @@ describe('MC-D06 2024 施法系数', () => {
       'class-2024-paladin': 'half',
       'class-2024-ranger': 'half',
       'class-2024-ua-artificer': 'half',
+      'class-2024-efa-artificer': 'half',
     })
     // 非施法职业不进系数表
     for (const classId of ['class-2024-barbarian', 'class-2024-fighter', 'class-2024-monk', 'class-2024-rogue']) {
@@ -120,8 +122,11 @@ describe('MC-D06 2024 施法系数', () => {
       'subclass-2014-rogue-arcane-trickster',
     ])
     expect(multiclassThirdCasterSubclasses2024).toEqual([
+      'subclass-2024-monster-hunter-occultist',
+      'subclass-2024-gunslinger-spellslinger',
       'subclass-2024-fighter-eldritch-knight',
       'subclass-2024-rogue-arcane-trickster',
+      'subclass-2024-au-monk-mystic-arts',
     ])
   })
 

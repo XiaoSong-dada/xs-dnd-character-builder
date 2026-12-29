@@ -1,3 +1,6 @@
+import { listCharacterFeatures } from '@/rules/multiclass-features'
+import { hemocraftAbility } from '@/rules/hemocraft'
+import { getPersonaBardLevel, getValidPersonaWornIds, PERSONA_WORN_CHECKPOINT_ID } from '@/rules/persona-mask-selection'
 import { abilityModifier, deriveAbilities, deriveCharacter, proficiencyBonus } from '@/rules/derive'
 import { ABILITY_LABELS } from '@/rules/data/ability-labels'
 import { getClassEntries, getClassLevel, getClassSubclassId, getPrimaryClassId, getTotalLevel, MAX_CHARACTER_LEVEL } from '@/rules/multiclass'
@@ -16,9 +19,9 @@ import { abilityFromSpeciesSpellAbilityOption } from '@/rules/data/spell-lists-2
 import { isSourceEnabled } from '@/rules/source-books'
 import type { AbilityKey, CharacterDraft, ChoiceSelection, DerivedCharacter, RulesetId, SpellSelections } from '@/types/character'
 import type { ClassSpellSelections } from '@/types/multiclass'
-import type { ChoiceCheckpoint, FixedSpellGrant, RaceRule, RulesRepository, SpellcastingConfig, SpeciesSpellGrant, SpellRule } from '@/types/rules'
+import type { ChoiceCheckpoint, FixedSpellGrant, RaceRule, RulesRepository, SpellcastingConfig, SpeciesSpellGrant, SpellRule, SubclassFeature } from '@/types/rules'
 
-type SpellcraftDraft = Pick<CharacterDraft, 'classId' | 'subclassId' | 'enabledSourceIds' | 'ruleset'>
+type SpellcraftDraft = Partial<Pick<CharacterDraft, 'selections'>> & Pick<CharacterDraft, 'classId' | 'subclassId' | 'enabledSourceIds' | 'ruleset'>
 
 function abilityScoreAfterOrigin(draft: CharacterDraft, ability: SpellcastingConfig['ability']): number {
   return deriveAbilities(draft)[ability] + (normalizeManualEdits(draft.manualEdits).abilityAdjustments[ability] ?? 0)
@@ -77,6 +80,7 @@ export function getMulticlassSpellcastingLevel(
   const contributions: MulticlassSpellcastingLevel['contributions'][number][] = []
   let pactClassId: string | undefined
   let pactCasterLevel = 0
+  let profaneLevel = 0
   for (const entry of getClassEntries(draft)) {
     const classRule = repository.getClass(entry.classId)
     // 1/3 施法子职（奥法骑士／诡术师）：其职业本身没有施法特性，施法来自子职。
@@ -85,8 +89,12 @@ export function getMulticlassSpellcastingLevel(
       entry.classId,
       getClassSubclassId(draft, entry.classId),
     )
+    if (entry.classId === 'class-2014-blood-hunter' && entry.level >= 3 && getClassSubclassId(draft, entry.classId) === 'subclass-2014-blood-hunter-profane-soul') {
+      profaneLevel = entry.level
+      continue
+    }
     const config = classRule?.spellcasting
-    const subclassConfig = assignment?.weight === 'third'
+    const subclassConfig = assignment?.weight === 'third' || (entry.classId === 'class-2014-illrigger' && entry.level >= 3)
       ? repository.getSubclass(getClassSubclassId(draft, entry.classId) ?? '')?.spellcasting
       : undefined
     if (config?.mode === 'pact') {
@@ -102,7 +110,7 @@ export function getMulticlassSpellcastingLevel(
     const value = assignment.weight === 'full'
       ? entry.level
       : assignment.weight === 'half'
-        ? Math.floor(entry.level / 2)
+        ? (entry.classId === 'class-2024-efa-artificer' ? Math.ceil : Math.floor)(entry.level / 2)
         : Math.floor(entry.level / 3)
     if (value <= 0) continue
     contributions.push({
@@ -112,6 +120,13 @@ export function getMulticlassSpellcastingLevel(
       weight: assignment.weight,
       value,
     })
+  }
+  if (profaneLevel) {
+    if (pactClassId) pactCasterLevel += Math.floor(profaneLevel / 3)
+    else {
+      pactClassId = 'class-2014-blood-hunter'
+      pactCasterLevel = profaneLevel
+    }
   }
   return {
     casterLevel: Math.min(MAX_CHARACTER_LEVEL, contributions.reduce((sum, item) => sum + item.value, 0)),
@@ -127,6 +142,7 @@ function getCasterWeightAssignment(
   classId: string,
   subclassId: string | undefined,
 ): { readonly weight: 'full' | 'half' | 'third' } | undefined {
+  if (ruleset === '5e-2014' && classId === 'class-2014-illrigger' && subclassId === 'subclass-2014-illrigger-architect') return { weight: 'half' }
   const thirdCasters = ruleset === '5e-2014' ? multiclassThirdCasterSubclasses2014 : multiclassThirdCasterSubclasses2024
   if (subclassId && thirdCasters.includes(subclassId)) return { weight: 'third' }
   const weights = ruleset === '5e-2014' ? multiclassCasterWeights2014 : multiclassCasterWeights2024
@@ -146,7 +162,9 @@ export function getMulticlassSpellSlots(draft: CharacterDraft): readonly SpellSl
     : []
   // 契约魔法池：按魔契师等级查契约表，与通用池并存互不合并。
   if (level.pactClassId) {
-    const pactConfig = getRulesRepository(draft.ruleset).getClass(level.pactClassId)?.spellcasting
+    const repository = getRulesRepository(draft.ruleset)
+    const pactConfig = repository.getClass(level.pactClassId)?.spellcasting
+      ?? repository.getSubclass(getClassSubclassId(draft, level.pactClassId) ?? '')?.spellcasting
     const pact = pactConfig?.pactSlotsByClassLevel?.[level.pactCasterLevel - 1]
     if (pact && pact[0] > 0) slots.push({ level: pact[1], count: pact[0], pact: true })
   }
@@ -281,6 +299,31 @@ export function getClassSpellSelections(
   // 未分桶：只有起始职业沿用顶层数组；其余职业视为空。
   if (getClassEntries(draft).length > 1 && classId !== getPrimaryClassId(draft)) return emptySpellSelections()
   return draft.spellSelections
+}
+
+/** 有效子职固定额外入书的法术。原始入书记录与升级名额独立。 */
+export function getFixedSpellbookIds(
+  draft: CharacterDraft,
+  classId: string,
+  repository: RulesRepository = getRulesRepository(draft.ruleset),
+): readonly string[] {
+  const scope = getSpellcastingScope(draft, classId)
+  if (!scope || scope.config.mode !== 'spellbook') return []
+  const ids = listCharacterFeatures(draft, repository).flatMap(feature => {
+    if (!('subclassId' in feature) || repository.getSubclass(feature.subclassId)?.classId !== classId
+      || feature.status === 'index-only' || feature.status === 'unavailable'
+      || !isSourceEnabled(feature.sourceIds, draft.enabledSourceIds, repository)) return []
+    return feature.fixedSpellbookSpellIds ?? []
+  })
+  return [...new Set(ids)].filter(id => {
+    const spell = repository.getSpell(id)
+    return Boolean(spell && spell.level > 0 && spell.status !== 'unavailable')
+  })
+}
+
+/** 实际可使用的法术书视图；去重且不写入原始草稿，不自动准备。 */
+export function getEffectiveSpellbookIds(draft: CharacterDraft, classId: string): readonly string[] {
+  return [...new Set([...getClassSpellSelections(draft, classId).spellbookSpellIds, ...getFixedSpellbookIds(draft, classId)])]
 }
 
 /** 空法术选择（含共享字段的占位）。 */
@@ -427,7 +470,8 @@ export function normalizeSpellSelectionBuckets(draft: CharacterDraft): SpellSele
 export function getEffectiveSelectedSpellIds(draft: CharacterDraft): readonly string[] {
   const repository = getRulesRepository(draft.ruleset)
   const config = getSpellcastingConfig(draft)
-  const normal = config ? getSelectedSpellIds(draft, config) : []
+  const normal = config ? getSelectedSpellIds(draft, config).filter(id => config.mode !== 'spellbook'
+    || getEffectiveSpellbookIds(draft, draft.classId ?? '').includes(id)) : []
   const manual = normalizeManualEdits(draft.manualEdits).addedSpells
     .filter((item) => {
       const level = repository.getSpell(item.spellId)?.level
@@ -440,9 +484,22 @@ export function getEffectiveSelectedSpellIds(draft: CharacterDraft): readonly st
     .map((item) => item.spellId)
   // 兼职：合并各职业自己的戏法与已知／准备法术（每个法术都带职业归属）。
   const perClass = usesClassSpellSelections(draft)
-    ? listClassSpellSelections(draft).flatMap(({ selections }) => [...selections.cantripIds, ...selections.preparedSpellIds, ...selections.knownSpellIds, ...selections.spellbookSpellIds])
+    ? listClassSpellSelections(draft).flatMap(({ classId, selections }) => {
+        const scope = getSpellcastingScope(draft, classId)
+        const prepared = scope?.config.mode === 'spellbook'
+          ? selections.preparedSpellIds.filter(id => getEffectiveSpellbookIds(draft, classId).includes(id))
+          : selections.preparedSpellIds
+        return [...selections.cantripIds, ...prepared, ...selections.knownSpellIds, ...selections.spellbookSpellIds]
+      })
     : []
-  return [...new Set([...draft.spellSelections.cantripIds, ...normal, ...perClass, ...getAlwaysPreparedSpellIds(draft), ...manual])]
+  const slotGranted = listCharacterFeatures(draft, repository).flatMap(feature => {
+    if (!isSourceEnabled(feature.sourceIds, draft.enabledSourceIds, repository)) return []
+    const classId = 'classId' in feature ? feature.classId : repository.getSubclass(feature.subclassId)?.classId
+    const level = getClassLevel(draft, classId)
+    return (feature.grantedSpells ?? []).filter(grant => grant.canCastWithSpellSlots === true
+      && (grant.minimumLevel ?? 0) <= level && repository.getSpell(grant.spellId)).map(grant => grant.spellId)
+  })
+  return [...new Set([...draft.spellSelections.cantripIds, ...normal, ...perClass, ...getAlwaysPreparedSpellIds(draft), ...slotGranted, ...manual])]
 }
 
 /** 人工加入准备列表/法术书、但尚未准备的有环法术。 */
@@ -555,7 +612,7 @@ export function getSpellCandidates(draft: CharacterDraft, config: SpellcastingCo
     .map((spell) => spell.id)
   const empty: SpellCandidates = { prepared: [], writeToBook: [], prepareFromBook: [] }
   if (resolved.config.mode === 'spellbook') {
-    const book = resolved.selections.spellbookSpellIds
+    const book = [...new Set([...resolved.selections.spellbookSpellIds, ...getFixedSpellbookIds(draft, resolved.classId)])]
     const prepared = resolved.selections.preparedSpellIds
     return {
       prepared: [],
@@ -585,10 +642,15 @@ export function getAvailableSpells(draft: CharacterDraft, config: SpellcastingCo
   // 子职法术书扩表（如 EGtW 时间魔法／重力法师的秘迹学法术）：仅在选择该子职且来源启用时加入候选。
   const subclassId = resolved.subclassId
   const subclass = subclassId ? repository.getSubclass(subclassId) : undefined
-  const subclassExpanded = subclass && isSourceEnabled(subclass.sourceIds, draft.enabledSourceIds, repository)
+  const subclassExpanded = subclass?.classId === resolved.classId && classLevel >= subclass.selectionLevel
+    && isSourceEnabled(subclass.sourceIds, draft.enabledSourceIds, repository)
     ? subclass.spellbookSpellIds ?? []
     : []
-  return [...new Set([...resolved.config.classSpellIds, ...expanded, ...featExpanded, ...subclassExpanded])]
+  const background = draft.backgroundId ? repository.getBackground(draft.backgroundId) : undefined
+  const guildSpells = background && isSourceEnabled(background.sourceIds, draft.enabledSourceIds, repository)
+    ? background.expandedSpellPool ?? []
+    : []
+  return [...new Set([...resolved.config.classSpellIds, ...expanded, ...featExpanded, ...subclassExpanded, ...guildSpells])]
     .map((id) => repository.getSpell(id))
     .filter((spell): spell is NonNullable<typeof spell> => Boolean(
       spell
@@ -739,10 +801,17 @@ export function getCheckpointCandidates(draft: CharacterDraft, checkpoint: Choic
   if (checkpoint.optionIds.length > 0) return checkpoint.optionIds
   if (!checkpoint.candidateKind) return []
   const repository = getRulesRepository(draft.ruleset)
+  if (checkpoint.candidateKind === 'proficient-skills') {
+    const without = { ...draft, selections: draft.selections.filter(s => s.checkpointId !== checkpoint.id) }
+    return Object.entries(deriveCharacter(without).skills)
+      .filter(([id, skill]) => skill.sources.some(s => s.id === id + '-proficiency') && !skill.sources.some(s => s.id === id + '-expertise'))
+      .map(([id]) => id)
+  }
   if (checkpoint.candidateKind === 'weapon-mastery') {
     const classRule = draft.classId ? repository.getClass(draft.classId) : undefined
     const training = classRule?.weaponTraining
-    return getWeaponMasteryCandidates(repository)
+    return getWeaponMasteryCandidates(repository, draft.enabledSourceIds)
+      .filter(item => checkpoint.weaponMasteryFilter !== 'ranged' || item.weaponKind?.endsWith('ranged'))
       .filter((item) => checkpoint.weaponMasteryFilter !== 'melee' || item.weaponKind?.endsWith('melee'))
       .filter((item) => checkpoint.weaponMasteryFilter !== 'proficient' || isWeaponTrainingCovered(training, item))
       .map((item) => item.id)
@@ -754,8 +823,10 @@ export function getCheckpointCandidates(draft: CharacterDraft, checkpoint: Choic
       ? resolveSpellListClassId(draft, checkpoint, pool.fromListChoiceId)
       : undefined
     if (pool.fromListChoiceId && !classId) return []
-    const config = getSpellcastingConfig(draft)
-    const maximumLevel = pool.level ?? (config ? getMaximumSpellLevel(config, draft.targetLevel) : 0)
+    const owner = checkpoint.classId ? repository.getClass(checkpoint.classId) : undefined
+    const config = owner?.spellcasting ?? getSpellcastingConfig(draft)
+    const availableLevel = config ? getMaximumSpellLevel(config, owner ? getClassLevel(draft, owner.id) : draft.targetLevel) : 0
+    const maximumLevel = pool.level ?? Math.min(availableLevel, pool.maximumLevel ?? availableLevel)
     const minimumLevel = pool.level === undefined && pool.includeCantrips ? 0 : 1
     return repository.spells
       .filter((spell) => pool.level !== undefined ? spell.level === pool.level : spell.level >= minimumLevel && spell.level <= maximumLevel)
@@ -763,7 +834,8 @@ export function getCheckpointCandidates(draft: CharacterDraft, checkpoint: Choic
       .filter((spell) => !pool.ritualOnly || spell.ritual)
       .filter((spell) => !checkpoint.spellCastingTime || spell.castingTime === checkpoint.spellCastingTime)
       .filter((spell) => !classId || spell.classIds.includes(classId))
-      .filter((spell) => !pool.classIds || spell.classIds.some((id) => pool.classIds?.includes(id)))
+      .filter((spell) => !pool.classIds || spell.classIds.some((id) => pool.classIds?.includes(id))
+        || (owner && pool.classIds.includes(owner.id) && owner.spellcasting?.classSpellIds.includes(spell.id)))
       .filter((spell) => isSourceEnabled(spell.sourceIds, draft.enabledSourceIds, repository))
       .map((spell) => spell.id)
   }
@@ -808,10 +880,12 @@ export function getMagicalSecretsSpellIds(draft: CharacterDraft): readonly strin
 export function getSpellcastingConfig(draft: SpellcraftDraft): SpellcastingConfig | undefined {
   const repository = getRulesRepository(draft.ruleset ?? '5e-2014')
   const subclass = draft.subclassId ? repository.getSubclass(draft.subclassId) : undefined
-  if (subclass && !isSourceEnabled(subclass.sourceIds, draft.enabledSourceIds, repository)) return undefined
   const classRule = draft.classId ? repository.getClass(draft.classId) : undefined
   if (classRule && !isSourceEnabled(classRule.sourceIds, draft.enabledSourceIds, repository)) return undefined
-  return repository.getSpellcastingConfig(draft)
+  const subclassId = subclass && subclass.classId === classRule?.id
+    && isSourceEnabled(subclass.sourceIds, draft.enabledSourceIds, repository) ? subclass.id : undefined
+  const config = repository.getSpellcastingConfig({ ...draft, subclassId })
+  return config && subclassId === 'subclass-2014-blood-hunter-profane-soul' ? { ...config, ability: hemocraftAbility(draft) } : config
 }
 
 /**
@@ -841,6 +915,7 @@ export function getSpellcastingScope(draft: CharacterDraft, classId: string | un
   const classRule = repository.getClass(classId)
   if (!classRule || !isSourceEnabled(classRule.sourceIds, draft.enabledSourceIds, repository)) return undefined
   const config = getSpellcastingConfig({
+    selections: draft.selections,
     ruleset: draft.ruleset,
     classId,
     subclassId,
@@ -1058,13 +1133,13 @@ function speciesCastingNote(grant: SpeciesSpellGrant): string {
   return [componentNote, grant.targetRestriction === 'snakes-only' ? '仅限蛇' : grant.targetRestriction === 'self-only' ? '仅限自身' : '', grant.atWill ? '不限次数，不耗法术位' : '', grant.castingLevel ? `种族免费施放为${grant.castingLevel}环` : '', grant.canCastWithSpellSlots === false ? '此授予不许可法术位施放' : '', grant.castingNote ?? ''].filter(Boolean).join('；')
 }
 
-export function getSpeciesCastingMethods(draft: CharacterDraft, spellId: string): readonly (SpeciesSpellGrant & { readonly sourceId: string; readonly sourceName: string; readonly ability: AbilityKey; readonly note: string })[] {
+export function getSpeciesCastingMethods(draft: CharacterDraft, spellId: string): readonly (SpeciesSpellGrant & { readonly sourceId: string; readonly sourceName: string; readonly ability?: AbilityKey; readonly note: string })[] {
   const repository = getRulesRepository(draft.ruleset)
   const races = getDraftSpeciesRules(draft, repository)
   const inheritedAbility = races.map((race) => getSpeciesSpellAbility(race, draft.selections, draft)).find((ability): ability is AbilityKey => Boolean(ability))
   return races.flatMap((race) => collectSpeciesSpellGrants(race, draft.targetLevel, draft).flatMap((grant) => {
     const ability = grant.ability ?? getSpeciesSpellAbility(race, draft.selections, draft) ?? inheritedAbility
-    return grant.spellId === spellId && ability ? [{ ...grant, sourceId: race.id, sourceName: race.name, ability, note: speciesCastingNote(grant) }] : []
+    return grant.spellId === spellId && (ability || grant.castingNote) ? [{ ...grant, sourceId: race.id, sourceName: race.name, ability, note: speciesCastingNote(grant) }] : []
   }))
 }
 
@@ -1079,10 +1154,36 @@ export function canCastSpellWithNonSpeciesSlots(draft: CharacterDraft, spellId: 
   return getEffectiveSelectedSpellIds(withoutSpecies).includes(spellId)
 }
 
+/** 动态子职法术池的授予与免费施法共用同一有效记录。 */
+function getValidSubclassSpellPoolSelection(draft: CharacterDraft, repository: RulesRepository, feature: SubclassFeature): readonly string[] {
+  const owner = repository.getSubclass(feature.subclassId)
+  const level = getClassLevel(draft, owner?.classId)
+  if (!owner || level < feature.level || level < owner.selectionLevel || getClassSubclassId(draft, owner.classId) !== owner.id
+    || !feature.requiresChoice || !isSourceEnabled(feature.sourceIds, draft.enabledSourceIds, repository)
+    || !isSourceEnabled(owner.sourceIds, draft.enabledSourceIds, repository)) return []
+  const counts = feature.selectionCountByLevel
+  const levelCount = counts?.length ? counts[Math.min(Math.max(1, level), counts.length) - 1] : undefined
+  const count = feature.selectionsByProficiency ? proficiencyBonus(getTotalLevel(draft) || draft.targetLevel) : levelCount
+  const checkpoint: ChoiceCheckpoint = {
+    id: `subclass-feature-${feature.id}`, classId: owner.classId, level: feature.level,
+    step: 'timeline', kind: 'subclass-feature', title: feature.name, description: feature.summary,
+    required: !feature.optionalChoice, minSelections: feature.optionalChoice ? 0 : count ?? feature.minSelections ?? 1,
+    maxSelections: count ?? feature.maxSelections ?? 1,
+    optionIds: feature.optionIds ?? [], candidateKind: feature.candidateKind,
+    spellPool: feature.spellPool, spellCastingTime: feature.spellCastingTime,
+  }
+  const records = draft.selections.filter(item => item.checkpointId === checkpoint.id && !item.invalidatedAt)
+  const options = records[0]?.optionIds ?? []
+  if (records.length !== 1 || options.length < checkpoint.minSelections || options.length > checkpoint.maxSelections
+    || new Set(options).size !== options.length || !isSelectionCheckpointActive(draft, checkpoint.id)) return []
+  const candidates = getCheckpointCandidates(draft, checkpoint)
+  return options.every(id => candidates.includes(id)) ? options : []
+}
+
 /** 检查点或专长子选择声明的始终准备法术（法术精通、招牌法术、专长授予等）。 */
 function selectionAlwaysPreparedSpellIds(draft: CharacterDraft, repository: RulesRepository): readonly string[] {
   const ids: string[] = []
-  const subclass = draft.subclassId ? repository.getSubclass(draft.subclassId) : undefined
+  const features = listCharacterFeatures(draft, repository)
   for (const selection of draft.selections) {
     if (selection.invalidatedAt || !isSelectionCheckpointActive(draft, selection.checkpointId)) continue
     if (selection.checkpointId.startsWith('feat-child:')) {
@@ -1099,40 +1200,68 @@ function selectionAlwaysPreparedSpellIds(draft: CharacterDraft, repository: Rule
       continue
     }
     // 子职特性检查点（如 2024 逸闻学院·魔法探秘的始终准备法术）。
-    if (subclass && selection.checkpointId.startsWith('subclass-feature-')) {
+    if (selection.checkpointId.startsWith('subclass-feature-')) {
       const featureId = selection.checkpointId.slice('subclass-feature-'.length)
-      const feature = subclass.features.find((item) => item.id === featureId)
-      if (feature?.spellGrant?.alwaysPrepared) ids.push(...selection.optionIds)
+      const feature = features.find((item) => 'subclassId' in item && item.id === featureId)
+      if (!feature || !('subclassId' in feature) || !feature.spellGrant?.alwaysPrepared) continue
+      if (feature.candidateKind === 'spell-pool' && !getValidSubclassSpellPoolSelection(draft, repository, feature).length) continue
+      ids.push(...selection.optionIds)
     }
   }
   return ids
 }
 
+// 子职选择随父项失效，常备与免费施法必须使用同一条职业等级和来源判断。
+function optionGrantLevel(draft: CharacterDraft, repository: RulesRepository, selection: ChoiceSelection, optionId: string): number {
+  const { checkpointId, optionIds } = selection
+  if (checkpointId === PERSONA_WORN_CHECKPOINT_ID) {
+    return getValidPersonaWornIds(draft).includes(optionId) ? getPersonaBardLevel(draft) : 0
+  }
+  for (const entry of getClassEntries(draft)) {
+    const parent = repository.getClass(entry.classId)
+    if (!parent || !isSourceEnabled(parent.sourceIds, draft.enabledSourceIds, repository)) continue
+    if (!checkpointId.startsWith('subclass-feature-')) {
+      if (parent.checkpoints.some(cp => cp.id === checkpointId && cp.level <= entry.level && cp.optionIds.includes(optionId))) return entry.level
+      continue
+    }
+    const sub = repository.getSubclass(getClassSubclassId(draft, entry.classId) ?? '')
+    if (!sub || sub.classId !== entry.classId || sub.selectionLevel > entry.level || sub.status === 'index-only'
+      || !isSourceEnabled(sub.sourceIds, draft.enabledSourceIds, repository)) continue
+    const feature = sub.features.find(item => 'subclass-feature-' + item.id === checkpointId)
+    if (feature && feature.level <= entry.level && optionIds.length === (feature.maxSelections ?? 1)
+      && feature.optionIds?.includes(optionId)) return entry.level
+  }
+  return 0
+}
+
 export function getAlwaysPreparedSpellIds(draft: CharacterDraft): readonly string[] {
   const repository = getRulesRepository(draft.ruleset)
   const ids = new Set<string>()
-  const subclass = draft.subclassId ? repository.getSubclass(draft.subclassId) : undefined
-  if (subclass && isSourceEnabled(subclass.sourceIds, draft.enabledSourceIds, repository)) {
+  for (const entry of getClassEntries(draft)) {
+    const parent = repository.getClass(entry.classId)
+    const subclass = repository.getSubclass(getClassSubclassId(draft, entry.classId) ?? '')
+    if (!parent || !isSourceEnabled(parent.sourceIds, draft.enabledSourceIds, repository)) continue
+    for (const [level, spellIds] of Object.entries(parent.spellcasting?.alwaysPreparedSpellIdsByLevel ?? {})) {
+      if (Number(level) <= entry.level) for (const id of spellIds) ids.add(id)
+    }
+    if (!subclass || subclass.classId !== parent.id || subclass.status === 'index-only' || subclass.selectionLevel > entry.level
+      || !isSourceEnabled(subclass.sourceIds, draft.enabledSourceIds, repository)) continue
     for (const [level, spellIds] of Object.entries(subclass.alwaysPreparedSpellIdsByLevel ?? {})) {
-      if (Number(level) > draft.targetLevel) continue
-      for (const id of spellIds) ids.add(id)
+      if (Number(level) <= entry.level) for (const id of spellIds) ids.add(id)
     }
   }
-  const classRule = draft.classId ? repository.getClass(draft.classId) : undefined
-  if (classRule && isSourceEnabled(classRule.sourceIds, draft.enabledSourceIds, repository)) {
-    for (const [level, spellIds] of Object.entries(classRule.spellcasting?.alwaysPreparedSpellIdsByLevel ?? {})) {
-      if (Number(level) > draft.targetLevel) continue
-      for (const id of spellIds) ids.add(id)
-    }
-  }
-  // 选择类选项授予的始终准备法术（如 2024 德鲁伊大地结社的地形法术）。
   for (const selection of draft.selections) {
     if (selection.invalidatedAt) continue
     for (const optionId of selection.optionIds) {
       const option = repository.getOption(optionId)
-      for (const [level, spellIds] of Object.entries(option?.alwaysPreparedSpellIdsByLevel ?? {})) {
-        if (Number(level) > draft.targetLevel) continue
-        for (const id of spellIds) ids.add(id)
+      if (!option || (!option.alwaysPreparedSpellIdsByLevel && !option.grantedSpells) || !isSourceEnabled(option.sourceIds, draft.enabledSourceIds, repository)) continue
+      const ownerLevel = optionGrantLevel(draft, repository, selection, optionId)
+      if (!ownerLevel) continue
+      for (const [level, spellIds] of Object.entries(option.alwaysPreparedSpellIdsByLevel ?? {})) {
+        if (Number(level) <= ownerLevel) for (const id of spellIds) ids.add(id)
+      }
+      for (const grant of option.grantedSpells ?? []) {
+        if (grant.alwaysPrepared && (grant.minimumLevel ?? 0) <= ownerLevel) ids.add(grant.spellId)
       }
     }
   }
@@ -1153,12 +1282,14 @@ export function getAlwaysPreparedSpellIds(draft: CharacterDraft): readonly strin
     const spell = repository.getSpell(id)
     if (spell && isSourceEnabled(spell.sourceIds, draft.enabledSourceIds, repository)) ids.add(id)
   }
-  return [...ids]
+  // 固定授予由其自身来源授权；玩家从法表选法术时才单独检查法术来源。
+  return [...ids].filter(id => Boolean(repository.getSpell(id)))
 }
 
 /** 免费施法资源（每休息次数）：来自专长／物种／职业与子职特性／选项声明；跑团结算见 `session-resources`。 */
 export interface FreeCastingGrant {
   readonly castingLevel?: number
+  readonly shortRestRecovery?: number
   readonly spellId: string
   /** 稳定来源标识（特性 id、专长／检查点组合键、物种 id 或选项 id）。 */
   readonly sourceId: string
@@ -1192,12 +1323,15 @@ export function getSpellFreeCastings(
     recovery: 'long-rest' | 'short-rest',
     ability?: AbilityKey,
     castingLevel?: number,
+    shortRestRecovery?: number,
   ): void => {
     const key = `${sourceId}:${spellId}`
     if (seen.has(key) || count <= 0) return
     if (!repository.getSpell(spellId)) return
     seen.add(key)
-    grants.push({ spellId, sourceId, sourceName, count, recovery, ability, ...(castingLevel === undefined ? {} : { castingLevel }) })
+    grants.push({ spellId, sourceId, sourceName, count, recovery, ability,
+      ...(castingLevel === undefined ? {} : { castingLevel }),
+      ...(shortRestRecovery === undefined ? {} : { shortRestRecovery }) })
   }
   // 专长固定授予
   for (const featGrant of listFeatGrants(draft, repository)) {
@@ -1211,6 +1345,7 @@ export function getSpellFreeCastings(
         countOf(granted),
         granted.recovery ?? 'long-rest',
         granted.ability ?? getFeatChosenAbility(draft, featGrant.checkpointId, featGrant.featId),
+        undefined, granted.shortRestRecovery,
       )
     }
   }
@@ -1240,29 +1375,43 @@ export function getSpellFreeCastings(
       push(spellId, selection.checkpointId, checkpoint?.title ?? selection.checkpointId, grant.freeCastings, grant.recovery ?? 'long-rest', grant.ability)
     }
   }
-  // 职业特性固定授予
-  const classRule = draft.classId ? repository.getClass(draft.classId) : undefined
-  for (const feature of classRule?.features ?? []) {
-    if (feature.level > draft.targetLevel) continue
-    for (const granted of feature.grantedSpells ?? []) {
-      push(granted.spellId, feature.id, feature.name, countOf(granted), granted.recovery ?? 'long-rest', granted.ability)
+  for (const feature of listCharacterFeatures(draft, repository)) {
+    if (!('subclassId' in feature) || !feature.spellGrant?.freeCastings) continue
+    const id = 'subclass-feature-' + feature.id
+    const selected = draft.selections.find(s => !s.invalidatedAt && s.checkpointId === id)
+    const options = feature.candidateKind === 'spell-pool'
+      ? getValidSubclassSpellPoolSelection(draft, repository, feature)
+      : selected?.optionIds.length === (feature.maxSelections ?? 1) ? selected.optionIds : []
+    for (const spellId of options) {
+      const spell = repository.getSpell(spellId)
+      if (!spell || !isSourceEnabled(spell.sourceIds, draft.enabledSourceIds, repository)) continue
+      if (feature.candidateKind !== 'spell-pool') {
+        if (feature.spellPool?.level !== undefined && spell.level !== feature.spellPool.level) continue
+        if (feature.spellPool?.classIds && !spell.classIds.some(c => feature.spellPool?.classIds?.includes(c))) continue
+      }
+      push(spellId, id, feature.name, feature.spellGrant.freeCastings, feature.spellGrant.recovery ?? 'long-rest', feature.spellGrant.ability)
     }
   }
-  // 子职特性固定授予
-  const subclass = draft.subclassId ? repository.getSubclass(draft.subclassId) : undefined
-  for (const feature of subclass?.features ?? []) {
-    if (feature.level > draft.targetLevel) continue
-    for (const granted of feature.grantedSpells ?? []) {
-      push(granted.spellId, feature.id, feature.name, countOf(granted), granted.recovery ?? 'long-rest', granted.ability)
+  // 职业、子职固定授予按所属职业等级结算，关闭来源或改选后不保留次数。
+  for (const feature of listCharacterFeatures(draft, repository)) {
+    if (!feature.grantedSpells?.length) continue
+    const classId = 'classId' in feature ? feature.classId : repository.getSubclass(feature.subclassId)?.classId
+    const level = getClassLevel(draft, classId)
+    for (const granted of feature.grantedSpells) {
+      if ((granted.minimumLevel ?? 0) > level) continue
+      push(granted.spellId, feature.id, feature.name, countOf(granted), granted.recovery ?? 'long-rest', granted.ability, undefined, granted.shortRestRecovery)
     }
   }
-  // 已选选项（魔能祈唤等）固定授予
   for (const selection of draft.selections) {
     if (selection.invalidatedAt) continue
     for (const optionId of selection.optionIds) {
       const option = repository.getOption(optionId)
-      for (const granted of option?.grantedSpells ?? []) {
-        push(granted.spellId, optionId, option?.name ?? optionId, countOf(granted), granted.recovery ?? 'long-rest', granted.ability)
+      if (!option?.grantedSpells || !isSourceEnabled(option.sourceIds, draft.enabledSourceIds, repository)) continue
+      const ownerLevel = optionGrantLevel(draft, repository, selection, optionId)
+      if (!ownerLevel) continue
+      for (const granted of option.grantedSpells) {
+        if ((granted.minimumLevel ?? 0) > ownerLevel) continue
+        push(granted.spellId, optionId, option.name, countOf(granted), granted.recovery ?? 'long-rest', granted.ability, undefined, granted.shortRestRecovery)
       }
     }
   }
@@ -1273,7 +1422,7 @@ export function getSpellFreeCastings(
     .find((ability): ability is AbilityKey => Boolean(ability))
   for (const race of speciesRules) {
     for (const grant of collectSpeciesSpellGrants(race, draft.targetLevel, draft)) {
-      push(grant.spellId, race.id, race.name, countOf(grant), grant.recovery ?? 'long-rest', grant.ability ?? getSpeciesSpellAbility(race, draft.selections, draft) ?? speciesAbility, grant.castingLevel)
+      push(grant.spellId, race.id, race.name, countOf(grant), grant.recovery ?? 'long-rest', grant.ability ?? getSpeciesSpellAbility(race, draft.selections, draft) ?? speciesAbility, grant.castingLevel, grant.shortRestRecovery)
     }
   }
   return grants
@@ -1302,6 +1451,7 @@ export function validateSpellSelectionScope(draft: CharacterDraft, scope: Spellc
   // 升级名额（非抄录、非额外）至少达到 requiredSpellbookCount（抄录与额外可超出总数）。
   // 抄录与额外入书记录是法术书内部的共享标记，仍从顶层读取。
   const spellbookSpells = selections.spellbookSpellIds
+  const effectiveBook = new Set([...spellbookSpells, ...getFixedSpellbookIds(draft, scope.classId)])
   const transcribed = draft.spellSelections.transcribedSpellIds
   const extras = draft.spellSelections.spellbookExtraSpellIds ?? []
   const storedReservations = draft.spellSelections.spellbookReservedSpellIds ?? []
@@ -1322,7 +1472,7 @@ export function validateSpellSelectionScope(draft: CharacterDraft, scope: Spellc
     || (normalBookCount >= getRequiredSpellbookCount(draft, config, scope)
       && spellbookSpells.length === new Set(spellbookSpells).size
       && spellbookSpells.every((id) => availableIds.has(id))
-      && selected.every((id) => spellbookSpells.includes(id)))
+      && selected.every((id) => effectiveBook.has(id)))
   return cantripsValid
     && spellbookValid
     && extrasValid

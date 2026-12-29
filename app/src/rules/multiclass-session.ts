@@ -1,7 +1,7 @@
 import { abilityModifier } from '@/rules/derive'
 import { getMulticlassClassRule2014 } from '@/rules/data/multiclass-2014'
 import { multiclassProficiencyGrants2024 } from '@/rules/data/multiclass-2024'
-import { getClassEntries, getPrimaryClassId, getTotalLevel, rebuildLevelOrder } from '@/rules/multiclass'
+import { getClassEntries, getClassSubclassId, getPrimaryClassId, getTotalLevel, rebuildLevelOrder } from '@/rules/multiclass'
 import { isSourceEnabled } from '@/rules/source-books'
 import { getRulesRepository } from '@/rules/repositories'
 import { isWeaponTrainingCovered } from '@/rules/weapon-training'
@@ -76,7 +76,7 @@ function readProficiencies(ruleset: RulesetId, classId: string): { armorTraining
   }
 }
 
-/** 合并各职业的兼职熟练项；未登记条目的职业只有起始职业豁免，不推断熟练。 */
+/** 合并各职业的兼职入职熟练项和有效子职固定工具熟练。 */
 export function getMulticlassProficiencyReport(
   draft: Pick<CharacterDraft, 'ruleset' | 'enabledSourceIds'> & Parameters<typeof getClassEntries>[0],
 ): MulticlassProficiencyReport {
@@ -92,13 +92,21 @@ export function getMulticlassProficiencyReport(
     if (classRule && !isSourceEnabled(classRule.sourceIds, draft.enabledSourceIds, repository)) continue
     const className = classRule?.name ?? entry.classId
     const grant = readProficiencies(draft.ruleset, entry.classId)
+    const subclass = repository.getSubclass(getClassSubclassId(draft, entry.classId) ?? '')
+    const featureTools = classRule && subclass && subclass.classId === entry.classId && subclass.selectionLevel <= entry.level
+      && subclass.status !== 'index-only' && subclass.status !== 'unavailable'
+      && isSourceEnabled(subclass.sourceIds, draft.enabledSourceIds, repository)
+      ? subclass.features.filter(feature => feature.level <= entry.level && feature.status !== 'index-only' && feature.status !== 'unavailable'
+        && isSourceEnabled(feature.sourceIds, draft.enabledSourceIds, repository)).flatMap(feature => feature.toolProficiencies ?? [])
+      : []
+    const classTools = [...new Set([...(grant?.toolProficiencies ?? []), ...featureTools])]
+    for (const tool of classTools) tools.add(tool)
     if (!grant) {
-      sources.push({ classId: entry.classId, className, armorTraining: [], toolProficiencies: [] })
+      sources.push({ classId: entry.classId, className, armorTraining: [], toolProficiencies: classTools })
       continue
     }
     for (const item of grant.armorTraining) armor.add(item)
     if (grant.weaponTraining) weaponTraining.push(grant.weaponTraining)
-    for (const tool of grant.toolProficiencies) tools.add(tool)
     if (grant.skillChoices) skillChoices.push({ classId: entry.classId, className, count: grant.skillChoices.count, optionIds: grant.skillChoices.optionIds })
     if (grant.toolChoices) toolChoices.push({ classId: entry.classId, className, count: grant.toolChoices.count, optionIds: grant.toolChoices.optionIds })
     sources.push({
@@ -107,7 +115,7 @@ export function getMulticlassProficiencyReport(
       armorTraining: grant.armorTraining,
       ...(grant.weaponTraining ? { weaponTraining: grant.weaponTraining } : {}),
       ...(grant.skillChoices ? { skillChoices: grant.skillChoices } : {}),
-      toolProficiencies: grant.toolProficiencies,
+      toolProficiencies: classTools,
       ...(grant.toolChoices ? { toolChoices: grant.toolChoices } : {}),
     })
   }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { listCharacterFeatures } from '@/rules/multiclass-features'
 import { canCastSpellWithNonSpeciesSlots, canCastSpellWithSlots, getSpeciesCastingMethods } from '@/rules/spellcasting'
-import { getEffectiveSpeciesFeatures } from '@/rules/origins'
+import { getBackgroundToolNames, getEffectiveSpeciesFeatures } from '@/rules/origins'
 import { computed, ref } from 'vue'
 import { CharacterMediaImage } from '@/features/character-media'
 
@@ -20,12 +21,16 @@ import { decodeAbilityImprovement, formatFeatGrantSource, listFeatGrants } from 
 import { getRulesRepository } from '@/rules/repositories'
 import { useRulesRepository } from '@/hooks/useRulesRepository'
 import { getEquipmentWarnings } from '@/rules/equipment-state'
+import { getMulticlassProficiencyReport } from '@/rules/multiclass-session'
+import { getFloralPassiveEffects } from '@/rules/floral-passive-effects'
+import { getSubclassPassiveEffects } from '@/rules/subclass-effects'
 import { deriveWeaponAttack } from '@/rules/weapon-attacks'
 import { getAvailableSlotLevels } from '@/rules/session-state'
+import { getValidPersonaWornIds } from '@/rules/persona-mask-selection'
 import { isSourceEnabled } from '@/rules/source-books'
 import { addAdventureItem, decreaseAdventureItem, increaseAdventureItem, removeAdventureItem, toggleInventoryEquipment } from '@/rules/starting-equipment'
 import { getEffectiveSelectedSpellIds, getSpeciesSpellcastingProfiles, getSpellcastingConfig } from '@/rules/spellcasting'
-import { buildTimeline } from '@/rules/timeline'
+import { buildTimeline, buildTimelineForDraft } from '@/rules/timeline'
 import { useSessionAssistantStore } from '@/stores/session-assistant'
 import { DEBUFF_STATUSES, EXHAUSTION_DESCRIPTION } from '@/types/session-state'
 import type { AbilityKey, CharacterDraft, InventoryEntry, ValueSource } from '@/types/character'
@@ -38,8 +43,36 @@ const props = defineProps<{ draft: CharacterDraft; embedded?: boolean }>()
 /** 名称与条目解析按草稿版本（2024 草稿不得使用 2014 静态仓库）。 */
 const repository = useRulesRepository(() => props.draft.ruleset)
 const equipmentWarnings = computed(() => getEquipmentWarnings(props.draft, repository.value))
+const subclassToolEntries = computed(() => {
+  const report = getMulticlassProficiencyReport(props.draft)
+  const entries = new Map<string, { id: string; name: string; source: string }>()
+  for (const feature of listCharacterFeatures(props.draft, repository.value)) {
+    if (!('subclassId' in feature) || !feature.toolProficiencies?.length || feature.status === 'index-only' || feature.status === 'unavailable'
+      || !isSourceEnabled(feature.sourceIds, props.draft.enabledSourceIds, repository.value)) continue
+    const subclass = repository.value.getSubclass(feature.subclassId)
+    const owner = report.sources.find(item => item.classId === subclass?.classId)
+    if (!owner) continue
+    for (const toolId of feature.toolProficiencies) {
+      const tool = repository.value.getEquipment(toolId) ?? repository.value.getOption(toolId)
+      if (!tool || !owner.toolProficiencies.includes(toolId)) continue
+      const id = `${feature.id}:${toolId}`
+      entries.set(id, { id, name: tool.name, source: `${feature.name}（${owner.className}）` })
+    }
+  }
+  return [...entries.values()]
+})
 
 const panel = useSessionPanel(computed(() => props.draft))
+const floralEffects = computed(() => getFloralPassiveEffects(props.draft, panel.derived.value))
+const subclassPassiveEffects = computed(() => getSubclassPassiveEffects(props.draft, panel.derived.value))
+const selectedFloralOption = computed(() => {
+  const checkpointId = 'subclass-feature-tp-fgd-druid-blossom-floral-form'
+  const checkpoint = buildTimelineForDraft(props.draft).find(item => item.id === checkpointId)
+  const selections = props.draft.selections.filter(item => item.checkpointId === checkpointId && !item.invalidatedAt)
+  const id = selections[0]?.optionIds[0]
+  return selections.length === 1 && selections[0]?.optionIds.length === 1 && id && checkpoint?.optionIds.includes(id)
+    ? repository.value.getOption(id) : undefined
+})
 const speciesSpellcastingProfiles = computed(() => getSpeciesSpellcastingProfiles(props.draft, panel.derived.value))
 
 const tabs = [
@@ -86,11 +119,101 @@ function openExhaustionDetail(): void {
   }
 }
 
-// ---- 长休确认 ----
-const showLongRestConfirm = ref(false)
-function confirmLongRest(): void {
-  showLongRestConfirm.value = false
-  panel.longRest()
+// ---- 休息与五谷丰登确认 ----
+type HarvestAction = 'short-rest' | 'long-rest' | 'bountiful-harvest'
+const restAction = ref<HarvestAction>()
+const phaseSelectionRequired = ref(false)
+const chosenPhase = ref<string>()
+const personaSwapOldId = ref('')
+const personaSwapNewId = ref('')
+const personaSwapAvailable = computed(() => !panel.bloodDepleted.value
+  && panel.personaOwnedOptions.value.length > 0 && panel.personaReplacementOptions.value.length > 0)
+const validPersonaSwap = computed(() => !personaSwapOldId.value || (personaSwapAvailable.value
+  && panel.personaOwnedOptions.value.some(option => option.id === personaSwapOldId.value)
+  && panel.personaReplacementOptions.value.some(option => option.id === personaSwapNewId.value)))
+const confirmTitle = computed(() => restAction.value === 'bountiful-harvest' ? '五谷丰登' : restAction.value === 'short-rest' ? '短休息' : '长休息')
+const validChosenPhase = computed(() => panel.harvestPhaseOptions.value.some(option => option.id === chosenPhase.value))
+
+function openRestAction(action: HarvestAction): void {
+  phaseSelectionRequired.value = panel.harvestPhaseOptions.value.length > 0
+  if (action === 'short-rest' && !phaseSelectionRequired.value) {
+    panel.shortRest()
+    return
+  }
+  chosenPhase.value = panel.harvestPhaseId.value
+  personaSwapOldId.value = ''
+  personaSwapNewId.value = ''
+  panel.operationError.value = ''
+  restAction.value = action
+}
+
+function confirmRestAction(): void {
+  if (phaseSelectionRequired.value && (!chosenPhase.value || !validChosenPhase.value)) return
+  if (restAction.value === 'long-rest' && !validPersonaSwap.value) return
+  const phase = chosenPhase.value
+  const personaSwap = personaSwapOldId.value && personaSwapNewId.value
+    ? { oldOwnedId: personaSwapOldId.value, newOwnedId: personaSwapNewId.value } : undefined
+  const succeeded = restAction.value === 'bountiful-harvest'
+    ? Boolean(phase && panel.useBountifulHarvest(phase))
+    : restAction.value === 'short-rest' ? panel.shortRest(phase) : panel.longRest(phase, personaSwap)
+  if (succeeded) restAction.value = undefined
+}
+
+const showEternalWheelRecovery = ref(false)
+const chosenEternalWheelSlot = ref<number>()
+function openEternalWheelRecovery(): void {
+  chosenEternalWheelSlot.value = undefined
+  panel.operationError.value = ''
+  showEternalWheelRecovery.value = true
+}
+
+function confirmEternalWheelRecovery(): void {
+  if (chosenEternalWheelSlot.value !== undefined && panel.restoreEternalWheel(chosenEternalWheelSlot.value)) {
+    showEternalWheelRecovery.value = false
+  }
+}
+
+const paidRecoveryResourceId = ref<string>()
+const paidRecoveryDraftId = ref<string>()
+const chosenPaidRecoveryOptionId = ref<string>()
+const paidRecoveryResource = computed(() => panel.resourceViews.value.find(resource => resource.id === paidRecoveryResourceId.value))
+const currentPaidRecoveryOptions = computed(() => paidRecoveryResourceId.value && paidRecoveryDraftId.value === props.draft.id
+  ? panel.paidRecoveryOptions(paidRecoveryResourceId.value) : [])
+const validPaidRecoveryChoice = computed(() => Boolean(paidRecoveryResource.value
+  && currentPaidRecoveryOptions.value.some(option => option.id === chosenPaidRecoveryOptionId.value)))
+
+function openPaidRecovery(resourceId: string): void {
+  paidRecoveryResourceId.value = resourceId
+  paidRecoveryDraftId.value = props.draft.id
+  chosenPaidRecoveryOptionId.value = undefined
+  panel.operationError.value = ''
+}
+
+function confirmPaidRecovery(): void {
+  if (paidRecoveryResourceId.value && chosenPaidRecoveryOptionId.value && validPaidRecoveryChoice.value
+    && panel.restorePaidResource(paidRecoveryResourceId.value, chosenPaidRecoveryOptionId.value)) {
+    paidRecoveryResourceId.value = undefined
+  }
+}
+
+const showPersonaWorn = ref(false)
+const chosenPersonaWornIds = ref<string[]>([])
+const personaWornNames = computed(() => panel.personaWornOptions.value
+  .filter(option => panel.personaWornIds.value.includes(option.id)).map(option => option.name).join('、'))
+const validPersonaWornChoice = computed(() => panel.personaWornLimit.value > 0
+  && chosenPersonaWornIds.value.length <= panel.personaWornLimit.value
+  && chosenPersonaWornIds.value.every(id => panel.personaWornOptions.value.some(option => option.id === id)))
+
+function openPersonaWorn(): void {
+  chosenPersonaWornIds.value = [...panel.personaWornIds.value]
+  panel.operationError.value = ''
+  showPersonaWorn.value = true
+}
+
+function confirmPersonaWorn(): void {
+  if (validPersonaWornChoice.value && panel.setPersonaWornIds(chosenPersonaWornIds.value)) {
+    showPersonaWorn.value = false
+  }
 }
 
 // ---- 物品 ----
@@ -178,13 +301,13 @@ function skillLabel(skillId: string): string {
 const className = computed(() => props.draft.classId ? (repository.value.getClass(props.draft.classId)?.name ?? '') : '')
 const classFeatures = computed(() =>
   props.draft.classId
-    ? (repository.value.getClass(props.draft.classId)?.features ?? []).filter((feature) => feature.level <= props.draft.targetLevel)
+    ? listCharacterFeatures(props.draft).filter(f => 'classId' in f && f.classId === props.draft.classId).filter((feature) => feature.level <= props.draft.targetLevel)
     : [],
 )
 const subclassName = computed(() => props.draft.subclassId ? (repository.value.getSubclass(props.draft.subclassId)?.name ?? '') : '')
 const subclassFeatures = computed(() =>
   props.draft.subclassId
-    ? (repository.value.getSubclass(props.draft.subclassId)?.features ?? []).filter((feature) => feature.level <= props.draft.targetLevel)
+    ? listCharacterFeatures(props.draft).filter(f => 'subclassId' in f && f.subclassId === props.draft.subclassId).filter((feature) => feature.level <= props.draft.targetLevel)
     : [],
 )
 const raceName = computed(() => props.draft.raceId ? (repository.value.getRace(props.draft.raceId)?.name ?? '') : '')
@@ -207,6 +330,7 @@ const backgroundName = computed(() => {
   const id = props.draft.backgroundId ?? props.draft.backgroundVariantId
   return id ? (repository.value.getBackground(id)?.name ?? '') : ''
 })
+const backgroundTools = computed(() => getBackgroundToolNames(props.draft, repository.value))
 const backgroundFeatures = computed(() => {
   const id = props.draft.backgroundId ?? props.draft.backgroundVariantId
   if (!id) return []
@@ -265,8 +389,10 @@ const spellcastingConfig = computed(() => getSpellcastingConfig(props.draft))
 const preparedOrKnownLabel = computed(() =>
   spellcastingConfig.value?.mode === 'prepared' || spellcastingConfig.value?.mode === 'spellbook' ? '已准备' : '已掌握',
 )
+const effectiveSelectedSpellIds = computed(() => getEffectiveSelectedSpellIds(props.draft))
 const selectedSpells = computed(() => {
-  return getEffectiveSelectedSpellIds(props.draft)
+  const grantedIds = panel.resourceViews.value.flatMap(resource => resource.spellId ? [resource.spellId] : [])
+  return [...new Set([...effectiveSelectedSpellIds.value, ...grantedIds])]
     .map((id) => repository.value.getSpell(id))
     .filter((spell): spell is SpellRule => Boolean(spell && spell.level > 0))
 })
@@ -278,7 +404,11 @@ const cantripSpells = computed(() =>
 const spellGroups = computed(() => {
   const maximumLevel = Math.max(0, ...selectedSpells.value.map((spell) => spell.level))
   return Array.from({ length: maximumLevel }, (_, index) => index + 1)
-    .map((level) => ({ level, spells: selectedSpells.value.filter((spell) => spell.level === level) }))
+    .map((level) => {
+      const spells = selectedSpells.value.filter(spell => spell.level === level)
+      const preparedCount = spells.filter(spell => effectiveSelectedSpellIds.value.includes(spell.id)).length
+      return { level, spells, preparedCount, freeOnlyCount: spells.length - preparedCount }
+    })
     .filter((group) => group.spells.length)
 })
 function slotCount(level: number): number {
@@ -298,13 +428,24 @@ function openCastModal(spell: SpellRule): void {
 function freeCastsForSpell(spell: SpellRule) {
   return panel.resourceViews.value.filter((resource) => resource.spellId === spell.id && resource.remaining > 0)
 }
+function sessionSpellLabel(spell: SpellRule): string {
+  const grants = panel.resourceViews.value.filter(resource => resource.spellId === spell.id)
+  return [formatSpellLabel(spell), ...grants.map(grant => `${grant.name} · 免费次数剩余 ${grant.remaining} / ${grant.max} 次`)].join(' · ')
+}
 function consumeFreeCast(resource: { id: string; name: string; castingLevel?: number }): void {
   panel.changeResource(resource.id, 1)
   castNotice.value = `已免费施展：${resource.name}${resource.castingLevel ? `（${resource.castingLevel}环）` : ''}`
   castSpell.value = undefined
 }
-function atWillCastsForSpell(spell: SpellRule) {
-  return getSpeciesCastingMethods(props.draft, spell.id).filter((method) => method.atWill)
+const facelessMaskId = 'tp-vss-bard-persona-worn-faceless'
+function atWillCastsForSpell(spell: SpellRule): readonly { sourceId: string; sourceName: string; note: string }[] {
+  const methods: { sourceId: string; sourceName: string; note: string }[] = getSpeciesCastingMethods(props.draft, spell.id)
+    .filter(method => method.atWill)
+    .map(({ sourceId, sourceName, note }) => ({ sourceId, sourceName, note }))
+  if (spell.id === 'spell-2024-disguise-self' && getValidPersonaWornIds(props.draft).includes(facelessMaskId)) {
+    methods.push({ sourceId: facelessMaskId, sourceName: '无面者', note: '不限次数，不耗法术位；施法时间1分钟，持续8小时，摘下面具提前结束。' })
+  }
+  return methods
 }
 function confirmAtWill(name: string, note: string): void {
   castNotice.value = `已施展：${name}；${note}`
@@ -434,8 +575,8 @@ function openTranscribe(spellId?: string): void {
         <h3>休息</h3>
         <div class="session-panel__content">
           <div class="session-panel__rest-actions">
-            <button type="button" class="session-panel__rest-button" @click="panel.shortRest()">短休息</button>
-            <button type="button" class="session-panel__rest-button" @click="showLongRestConfirm = true">长休息</button>
+            <button type="button" class="session-panel__rest-button" @click="openRestAction('short-rest')">短休息</button>
+            <button type="button" class="session-panel__rest-button" @click="openRestAction('long-rest')">长休息</button>
             <button
               v-if="panel.sessionState.value?.lastRestSnapshot"
               type="button"
@@ -526,9 +667,36 @@ function openTranscribe(spellId?: string): void {
               <small v-if="resource.sharedSources">由{{ resource.sharedSources.join('、') }}共用同一计数池，上限取较高者</small>
             </span>
             <div class="session-panel__resource-actions">
+              <button
+                v-if="resource.id === 'tp-cm-cleric-harvest-eternal-wheel' && panel.eternalWheelSlotOptions.value.length"
+                type="button"
+                class="session-panel__rest-button"
+                @click="openEternalWheelRecovery"
+              >消耗法术位恢复</button>
+              <button
+                v-if="resource.id !== 'tp-cm-cleric-harvest-eternal-wheel' && panel.paidRecoveryOptions(resource.id).length"
+                type="button"
+                class="session-panel__rest-button"
+                @click="openPaidRecovery(resource.id)"
+              >支付恢复</button>
               <button type="button" class="session-panel__step" :aria-label="`恢复${resource.name}`" @click="panel.changeResource(resource.id, -1)">＋</button>
               <button type="button" class="session-panel__step" :aria-label="`消耗${resource.name}`" @click="panel.changeResource(resource.id, 1)">−</button>
             </div>
+          </div>
+          <div v-if="panel.harvestPhaseOptions.value.length" class="session-panel__resource">
+            <span>
+              五谷丰登
+              <small>消耗 1 次引导神力，选择丰收阶段增益。</small>
+            </span>
+            <button type="button" class="session-panel__rest-button" :disabled="!panel.canUseBountifulHarvest.value" @click="openRestAction('bountiful-harvest')">使用五谷丰登</button>
+          </div>
+          <div v-if="panel.personaWornLimit.value > 0" class="session-panel__resource">
+            <span>
+              人格面具
+              <small>当前佩戴：{{ personaWornNames || '无' }}</small>
+              <small>佩戴或切换请在团务中结算附赠动作。</small>
+            </span>
+            <button type="button" class="session-panel__rest-button" :disabled="!panel.personaWornOptions.value.length" @click="openPersonaWorn">切换人格面具</button>
           </div>
         </div>
       </section>
@@ -550,6 +718,23 @@ function openTranscribe(spellId?: string): void {
     </div>
 
     <div v-else-if="activeTab === 'features'" class="session-panel__tab">
+      <section v-if="subclassToolEntries.length" class="session-panel__section" aria-label="职业工具熟练">
+        <h3>职业工具熟练</h3>
+        <p v-for="entry in subclassToolEntries" :key="entry.id">{{ entry.name }} · {{ entry.source }}</p>
+      </section>
+      <section v-if="floralEffects.length || selectedFloralOption" class="session-panel__section" aria-label="花型与感知">
+        <h3>花型与感知</h3>
+        <ListShell>
+          <ExpandableOptionCard v-for="effect in floralEffects" :key="effect.id" :title="effect.name" :description="effect.description" />
+          <ExpandableOptionCard v-if="selectedFloralOption" :title="`当前花型 · ${selectedFloralOption.name}`" :description="selectedFloralOption.description" />
+        </ListShell>
+      </section>
+      <section v-if="subclassPassiveEffects.length" class="session-panel__section" aria-label="子职常驻效果">
+        <h3>子职常驻效果</h3>
+        <ListShell>
+          <ExpandableOptionCard v-for="effect in subclassPassiveEffects" :key="effect.id" :title="effect.name" :description="effect.description" />
+        </ListShell>
+      </section>
       <section class="session-panel__section">
         <h3>豁免</h3>
         <div class="session-panel__stats">
@@ -643,6 +828,7 @@ function openTranscribe(spellId?: string): void {
       </section>
       <section v-if="backgroundName" class="session-panel__section">
         <h3>背景特性 · {{ backgroundName }}</h3>
+        <p v-if="backgroundTools.length">背景工具熟练 · {{ backgroundTools.join('、') }}</p>
         <ListShell v-if="backgroundFeatures.length">
           <ExpandableOptionCard
             v-for="feature in backgroundFeatures"
@@ -760,8 +946,8 @@ function openTranscribe(spellId?: string): void {
         </ListShell>
       </section>
       <section v-for="group in spellGroups" :key="group.level" class="session-panel__section">
-        <h3>{{ group.level }}环 · {{ preparedOrKnownLabel }} {{ group.spells.length }}</h3>
-        <div class="session-panel__slot-row">
+        <h3>{{ group.level }}环 · {{ preparedOrKnownLabel }} {{ group.preparedCount }}<template v-if="group.freeOnlyCount"> · 独立免费施法 {{ group.freeOnlyCount }}</template></h3>
+        <div v-if="slotCount(group.level) > 0 && group.spells.some(spell => canCastSpellWithSlots(draft, spell.id))" class="session-panel__slot-row">
           <span>法术位 可用 {{ panel.availableSlots.value[group.level] ?? slotCount(group.level) }} / {{ slotCount(group.level) }}</span>
           <button type="button" class="session-panel__step" :aria-label="`使用${group.level}环法术位`" @click="panel.changeSpellSlot(group.level, 1)">−</button>
           <button type="button" class="session-panel__step" :aria-label="`恢复${group.level}环法术位`" @click="panel.changeSpellSlot(group.level, -1)">＋</button>
@@ -771,7 +957,7 @@ function openTranscribe(spellId?: string): void {
             v-for="spell in group.spells"
             :key="spell.id"
             :title="spell.name"
-            :description="formatSpellLabel(spell)"
+            :description="sessionSpellLabel(spell)"
             expanded-label="法术效果"
           >
             <template #suffix>
@@ -873,7 +1059,10 @@ function openTranscribe(spellId?: string): void {
 
     <UiModal :open="Boolean(castSpell)" :title="castSpell ? `施放 ${castSpell.name}` : ''" @close="castSpell = undefined">
       <p v-for="method in castSpell ? getSpeciesCastingMethods(draft, castSpell.id) : []" :key="method.sourceId">{{ method.sourceName }}：{{ method.note }}</p>
-      <button v-for="method in castSpell ? atWillCastsForSpell(castSpell) : []" :key="method.sourceId" type="button" @click="confirmAtWill(method.sourceName, method.note)">不耗法术位施放（{{ method.sourceName }}）</button>
+      <template v-for="method in castSpell ? atWillCastsForSpell(castSpell) : []" :key="method.sourceId">
+        <p v-if="method.sourceId === facelessMaskId">{{ method.sourceName }}：{{ method.note }}</p>
+        <button type="button" @click="confirmAtWill(method.sourceName, method.note)">不耗法术位施放（{{ method.sourceName }}）</button>
+      </template>
       <p class="session-panel__cast-hint">选择消耗的法术位（支持升环施法）：</p>
       <div class="session-panel__cast-levels">
         <button
@@ -908,11 +1097,108 @@ function openTranscribe(spellId?: string): void {
       </template>
     </UiModal>
 
-    <UiModal :open="showLongRestConfirm" title="长休息" @close="showLongRestConfirm = false">
-      <p>将恢复全部生命值与法术位，清除所有状态并归零力竭层数。此操作可撤回。</p>
+    <UiModal :open="Boolean(restAction)" :title="confirmTitle" @close="restAction = undefined">
+      <template v-if="restAction === 'long-rest'">
+        <p v-if="panel.bloodDepleted.value">鲜血点已耗尽，本次长休只能获得短休收益。血饲恢复鲜血点后才可正常长休。</p>
+        <p v-else>将恢复生命值与法术位，按规则结算状态与力竭。此操作可撤回。</p>
+      </template>
+      <p v-else-if="restAction === 'bountiful-harvest'">消耗 1 次引导神力，授予目标所选丰收阶段的增益并切换阶段。目标的实际增益请在团务中结算。</p>
+      <fieldset v-if="phaseSelectionRequired" class="session-panel__harvest-phases">
+        <legend>选择丰收阶段</legend>
+        <label v-for="option in panel.harvestPhaseOptions.value" :key="option.id">
+          <input v-model="chosenPhase" type="radio" name="harvest-phase" :value="option.id" />
+          {{ option.name }}
+        </label>
+        <p v-if="!panel.harvestPhaseOptions.value.length">当前角色已无法选择丰收阶段，请取消后重试。</p>
+      </fieldset>
+      <fieldset v-if="restAction === 'long-rest' && (personaSwapAvailable || personaSwapOldId)" class="session-panel__harvest-phases">
+        <legend>长休替换人格面具</legend>
+        <label>
+          替换已有面具
+          <select v-model="personaSwapOldId" @change="personaSwapNewId = ''">
+            <option value="">不替换</option>
+            <option v-for="option in panel.personaOwnedOptions.value" :key="option.id" :value="option.id" :disabled="!personaSwapAvailable">{{ option.name }}</option>
+          </select>
+        </label>
+        <label v-if="personaSwapOldId">
+          获得新面具
+          <select v-model="personaSwapNewId" :disabled="!personaSwapAvailable">
+            <option value="">请选择</option>
+            <option v-for="option in panel.personaReplacementOptions.value" :key="option.id" :value="option.id">{{ option.name }}</option>
+          </select>
+        </label>
+        <p v-if="personaSwapOldId && !personaSwapAvailable">当前无法替换面具，可以选择不替换，或取消后重试。</p>
+      </fieldset>
+      <p v-if="panel.operationError.value" class="session-panel__base-error" role="alert">{{ panel.operationError.value }}</p>
       <div class="session-panel__modal-actions">
-        <button type="button" @click="showLongRestConfirm = false">取消</button>
-        <button type="button" class="session-panel__modal-confirm" @click="confirmLongRest">确认休息</button>
+        <button type="button" @click="restAction = undefined">取消</button>
+        <button
+          type="button"
+          class="session-panel__modal-confirm"
+          :disabled="(phaseSelectionRequired && !validChosenPhase) || (restAction === 'bountiful-harvest' && !panel.canUseBountifulHarvest.value) || (restAction === 'long-rest' && !validPersonaSwap)"
+          @click="confirmRestAction"
+        >{{ restAction === 'bountiful-harvest' ? '确认使用' : '确认休息' }}</button>
+      </div>
+    </UiModal>
+
+    <UiModal :open="showEternalWheelRecovery" title="恢复永恒之轮" @close="showEternalWheelRecovery = false">
+      <p>消耗一枚七环或更高环阶的法术位，恢复永恒之轮的一次使用机会。</p>
+      <fieldset class="session-panel__harvest-phases">
+        <legend>选择消耗的法术位</legend>
+        <label v-for="level in panel.eternalWheelSlotOptions.value" :key="level">
+          <input v-model="chosenEternalWheelSlot" type="radio" name="eternal-wheel-slot" :value="level" />
+          {{ level }}环法术位（剩余 {{ panel.availableSlots.value[level] ?? 0 }}）
+        </label>
+        <p v-if="!panel.eternalWheelSlotOptions.value.length">当前没有可用于恢复永恒之轮的法术位，请取消后重试。</p>
+      </fieldset>
+      <p v-if="panel.operationError.value" class="session-panel__base-error" role="alert">{{ panel.operationError.value }}</p>
+      <div class="session-panel__modal-actions">
+        <button type="button" @click="showEternalWheelRecovery = false">取消</button>
+        <button
+          type="button"
+          class="session-panel__modal-confirm"
+          :disabled="chosenEternalWheelSlot === undefined || !panel.eternalWheelSlotOptions.value.includes(chosenEternalWheelSlot)"
+          @click="confirmEternalWheelRecovery"
+        >确认恢复</button>
+      </div>
+    </UiModal>
+
+    <UiModal :open="Boolean(paidRecoveryResourceId)" :title="paidRecoveryResource ? `恢复${paidRecoveryResource.name}` : '支付恢复'" @close="paidRecoveryResourceId = undefined">
+      <p>支付所选费用，恢复一次使用机会。</p>
+      <fieldset class="session-panel__harvest-phases">
+        <legend>选择恢复费用</legend>
+        <label v-for="option in currentPaidRecoveryOptions" :key="option.id">
+          <input v-model="chosenPaidRecoveryOptionId" type="radio" name="paid-recovery-option" :value="option.id" />
+          {{ option.label }}
+        </label>
+        <p v-if="!currentPaidRecoveryOptions.length">当前没有可支付的恢复费用，请取消后重试。</p>
+      </fieldset>
+      <p v-if="panel.operationError.value" class="session-panel__base-error" role="alert">{{ panel.operationError.value }}</p>
+      <div class="session-panel__modal-actions">
+        <button type="button" @click="paidRecoveryResourceId = undefined">取消</button>
+        <button type="button" class="session-panel__modal-confirm" :disabled="!validPaidRecoveryChoice" @click="confirmPaidRecovery">确认恢复</button>
+      </div>
+    </UiModal>
+
+    <UiModal :open="showPersonaWorn" title="佩戴人格面具" @close="showPersonaWorn = false">
+      <p>可同时佩戴 {{ panel.personaWornLimit.value }} 副面具，取消勾选即摘下。请在团务中结算附赠动作。</p>
+      <fieldset class="session-panel__harvest-phases">
+        <legend>选择已拥有的面具</legend>
+        <label v-for="option in panel.personaWornOptions.value" :key="option.id">
+          <input
+            v-model="chosenPersonaWornIds"
+            type="checkbox"
+            :value="option.id"
+            :disabled="!chosenPersonaWornIds.includes(option.id) && chosenPersonaWornIds.length >= panel.personaWornLimit.value"
+          />
+          {{ option.name }}
+        </label>
+        <p v-if="!panel.personaWornOptions.value.length">当前没有可佩戴的人格面具，请取消后重试。</p>
+      </fieldset>
+      <p v-if="panel.operationError.value" class="session-panel__base-error" role="alert">{{ panel.operationError.value }}</p>
+      <div class="session-panel__modal-actions">
+        <button type="button" @click="showPersonaWorn = false">取消</button>
+        <button type="button" class="session-panel__modal-confirm" :disabled="!validPersonaWornChoice" @click="confirmPersonaWorn">确认佩戴</button>
       </div>
     </UiModal>
 
@@ -922,7 +1208,7 @@ function openTranscribe(spellId?: string): void {
       :preselect-spell-id="transcribePreselectId"
       @close="showTranscribeModal = false"
     />
-    <AddItemModal :open="showAddItemModal" :enabled-source-ids="draft.enabledSourceIds" :ruleset="draft.ruleset" @close="showAddItemModal = false" @add="handleAddItem" />
+    <AddItemModal :draft="draft" :open="showAddItemModal" :enabled-source-ids="draft.enabledSourceIds" :ruleset="draft.ruleset" @close="showAddItemModal = false" @add="handleAddItem" />
     <AdjustItemModal
       v-if="adjustEntry"
       :open="showAdjustItemModal"
@@ -1413,6 +1699,22 @@ function openTranscribe(spellId?: string): void {
     }
   }
 
+  &__harvest-phases {
+    display: grid;
+    gap: 0.25rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 0.75rem;
+
+    label {
+      display: flex;
+      align-items: center;
+      min-height: 2.75rem;
+      gap: 0.5rem;
+      cursor: pointer;
+    }
+  }
+
   &__modal-actions {
     display: flex;
     justify-content: flex-end;
@@ -1427,6 +1729,11 @@ function openTranscribe(spellId?: string): void {
       background: var(--color-surface);
       color: var(--color-text);
       font-weight: 700;
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
     }
 
     .session-panel__modal-confirm {

@@ -1,3 +1,4 @@
+import { eeCapstoneFor } from '@/rules/data/exploring-eberron-2024'
 import { getRulesRepository } from '@/rules/repositories'
 import { isSourceEnabled } from '@/rules/source-books'
 import { getClassEntries, getClassSubclassId } from '@/rules/multiclass'
@@ -22,15 +23,19 @@ type CharacterFeature = ClassFeature | SubclassFeature
 
 /** 角色当前有效的全部职业与子职特性（按各职业等级过滤）。 */
 export function listCharacterFeatures(
-  draft: Pick<CharacterDraft, 'ruleset' | 'enabledSourceIds'> & Parameters<typeof getClassEntries>[0],
+  draft: Pick<CharacterDraft, 'ruleset' | 'enabledSourceIds'> & Partial<Pick<CharacterDraft, 'selections'>> & Parameters<typeof getClassEntries>[0],
   repository: RulesRepository = getRulesRepository(draft.ruleset),
 ): readonly CharacterFeature[] {
   const features: CharacterFeature[] = []
   for (const entry of getClassEntries(draft)) {
     const classRule = repository.getClass(entry.classId)
     if (!classRule || !isSourceEnabled(classRule.sourceIds, draft.enabledSourceIds, repository)) continue
-    features.push(...(classRule.features ?? []).filter((feature) => feature.level <= entry.level))
     const subclassId = getClassSubclassId(draft, entry.classId)
+    const variant = eeCapstoneFor(entry.classId, subclassId, draft.enabledSourceIds)
+    const replaced = variant && draft.selections?.some(s => !s.invalidatedAt && s.checkpointId === 'ee-capstone'
+      && s.optionIds.length === 1 && s.optionIds[0] === variant.id)
+    features.push(...(classRule.features ?? []).filter(f => f.level <= entry.level)
+      .map(f => replaced && f.id === 'efa-artificer-2024-soul-of-artifice' ? variant : f))
     const subclass = subclassId ? repository.getSubclass(subclassId) : undefined
     if (!subclass || subclass.classId !== entry.classId) continue
     if (!isSourceEnabled(subclass.sourceIds, draft.enabledSourceIds, repository)) continue
@@ -70,7 +75,7 @@ function isExtraAttackFeature(feature: CharacterFeature): boolean {
  * 因此不参与此处计算（其单独效果由祈唤自身的展示说明承担）。
  */
 export function resolveExtraAttack(
-  draft: Pick<CharacterDraft, 'ruleset' | 'enabledSourceIds'> & Parameters<typeof getClassEntries>[0],
+  draft: Pick<CharacterDraft, 'ruleset' | 'enabledSourceIds'> & Partial<Pick<CharacterDraft, 'selections'>> & Parameters<typeof getClassEntries>[0],
   repository: RulesRepository = getRulesRepository(draft.ruleset),
 ): ExtraAttackResolution {
   const sources = listCharacterFeatures(draft, repository).filter(isExtraAttackFeature)

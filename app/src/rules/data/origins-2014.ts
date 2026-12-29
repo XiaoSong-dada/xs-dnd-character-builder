@@ -1,4 +1,5 @@
 import type { BackgroundRule, RaceRule } from '@/types/rules'
+import { additionalBackgrounds2014 } from '@/rules/data/additional-backgrounds-2014'
 
 const sourceIds = ['basic-rules-2014'] as const
 
@@ -205,6 +206,7 @@ export const backgrounds2014: readonly BackgroundRule[] = [
   // 与《艾伯伦：奇械锻炉》（`5802`）同批内容，已按 Q1-A 归入 2024 仓库。
   { id: 'background-2014-house-agent', ruleset: '5e-2014', name: '家族代理人', englishName: 'House Agent', summary: '调查、游说与龙纹家族人脉。', description: '技能熟练：调查、游说；工具熟练：家族工具熟练表中的两种工具（坎尼斯＝炼金工具与修补工具、邓奈斯＝一种赌具与陆运载具、伽兰达＝酿酒工具与厨师工具、乔拉斯科＝炼金工具与草药工具、昆达拉克＝盗贼工具与修补工具、黎兰达＝领航工具与水运／空运载具、梅丹尼＝易容工具与盗贼工具、欧瑞恩＝一种赌具与陆运载具、费亚兰＝易容工具与一种乐器、西维斯＝书法工具与文书伪造工具、撒剌释克＝一种赌具与盗贼工具、苏兰尼＝一种乐器与制毒工具、瓦达利斯＝草药工具与陆运载具；受模型限制，本项按固定项登记，精确组合请按原书处理）；背景特性家族人脉：在家族飞地可获得食宿（同行伙伴亦可受益），家族指派任务时通常提供必要物资与交通工具，并在家族中拥有旧友、导师与竞争对手；装备含一套高档服装、一枚家徽玺戒、身份证明与装有 20 GP 的钱包；另附 d8 家族代理人职责表与 d6 个人特质／理念／牵绊／缺陷各表。', variantIds: [], skillIds: ['skill-investigation', 'skill-persuasion'], toolIds: [], languageChoices: 0, featureName: '家族人脉', recommendedClassIds: ['class-2014-rogue', 'class-2014-bard'], status: 'selectable', sourceIds: ['erftlw-2019-index'] },
   // 注：CHM 中「异界传送 Plane Shift」为非正式发行的免费试玩内容，按 §3 Q3-C 登记为 dm-only。
+  ...additionalBackgrounds2014,
   { id: 'background-2014-vizier', ruleset: '5e-2014', name: '维齐尔', englishName: 'Vizier', summary: '历史、宗教与神权声望。', description: '先决条件：阿芒凯战役。技能熟练：历史、宗教；工具熟练：一种工匠工具与一种乐器；背景特性权力之声：你的声音即你的神的声音，祀徒在几乎任何情况下都会服从你发布的命令，但滥用此权力可能招致神亲自惩罚；装备含一套工匠工具或乐器（自选其一）、一卷神的教义、维齐尔的徽章、一套精美衣服与装有 25 GP 的袋子；另附 d10 人格特质、d6 理想／牵绊／缺陷各表。试行内容（异界传送 Plane Shift），需 DM 同意。', variantIds: [], skillIds: ['skill-history', 'skill-religion'], toolIds: ['tool-artisans-tools'], languageChoices: 0, featureName: '权力之声', recommendedClassIds: ['class-2014-cleric', 'class-2014-paladin'], status: 'dm-only', sourceIds: ['tp-planshift-index'] },
   { id: 'background-2014-inquisitor', ruleset: '5e-2014', name: '审判官', englishName: 'Inquisitor', summary: '调查、宗教与教会执法权。', description: '先决条件：依尼翠战役。技能熟练：调查、宗教；工具熟练：盗贼工具与一种自选工匠工具；背景特性法律权威：作为教会审判官有权逮捕罪犯，若无其他当权者还可进行审判甚至执行判决，但滥用此权力可能被教会上司剥夺权利；装备含一个圣徽、一套旅行服装与装有 15 GP 的腰包；另附 d8 性格与 d6 理念／纽带／缺陷各表。试行内容（异界传送 Plane Shift），需 DM 同意。', variantIds: [], skillIds: ['skill-investigation', 'skill-religion'], toolIds: ['tool-thieves-tools'], languageChoices: 0, featureName: '法律权威', recommendedClassIds: ['class-2014-cleric', 'class-2014-rogue'], status: 'dm-only', sourceIds: ['tp-planshift-index'] },
 ]

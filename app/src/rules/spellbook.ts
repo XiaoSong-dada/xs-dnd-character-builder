@@ -1,5 +1,5 @@
 import { getRulesRepository } from '@/rules/repositories'
-import { applyClassSpellSelections, getAvailableSpells, getClassSpellSelections, getSpellcastingConfig } from '@/rules/spellcasting'
+import { applyClassSpellSelections, getAvailableSpells, getClassSpellSelections, getEffectiveSpellbookIds, getSpellcastingConfig } from '@/rules/spellcasting'
 import type { CharacterDraft, RulesetId, SpellSelections } from '@/types/character'
 import type { SpellcastingConfig, SpellRule } from '@/types/rules'
 
@@ -58,7 +58,7 @@ export function getTranscribeTotalCost(
  * 与升级扩充同池；戏法不可抄录；已入书（含已抄录）不重复出现。
  */
 export function getTranscribeCandidates(draft: CharacterDraft, config: SpellcastingConfig): readonly SpellRule[] {
-  const book = draft.spellSelections.spellbookSpellIds
+  const book = getEffectiveSpellbookIds(draft, draft.classId ?? '')
   return getAvailableSpells(draft, config)
     .filter((spell) => spell.level > 0 && !book.includes(spell.id))
 }

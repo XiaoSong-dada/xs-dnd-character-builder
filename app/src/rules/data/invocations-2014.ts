@@ -12,7 +12,7 @@ import type { RuleOption } from '@/types/rules'
  * 译名基准：《5e 不全书》2026-09-13 版 2014 章节（PHB 3934、XGtE 4430、TCoE 1307）。
  * 摘要为原创中文转述；具体效果以规则来源为准。
  *
- * 规则集：`5e-2014`。共 54 条（PHB 32 + XGtE 14 + TCoE 8）。
+ * 规则集：`5e-2014`。共 58 条（PHB 32 + XGtE 14 + TCoE 8 + 谦卑林故事集 §5325 四条）。
  */
 const PHB = ['phb-2014-index'] as const
 const XGE = ['xgte-2017-index'] as const
@@ -92,6 +92,10 @@ export const INVOCATION_2014_OPTION_IDS: readonly string[] = [
   'invocation-2014-protection-of-the-talisman',
   'invocation-2014-gift-of-the-protectors',
   'invocation-2014-bond-of-the-talisman',
+  'invocation-2014-feral-transformation',
+  'invocation-2014-hexshredder',
+  'invocation-2014-primal-summoner',
+  'invocation-2014-hunters-grimoire',
 ]
 
 /** 各祈唤检查点的选择数量：2 级 2 项，其后 5／7／9／12／15／18 级各 +1，累计 8 项。 */
@@ -395,6 +399,26 @@ export const invocations2014: readonly RuleOption[] = [
     id: 'invocation-2014-bond-of-the-talisman', name: '护符牵绊', englishName: 'Bond of the Talisman',
     description: '【被动】当护符由你以外的人佩戴时，只要你们处于同一位面，你可以用一个动作传送至其周围未被占据的空间；佩戴者也可以用自己的动作传送至你身边。该传送能力的可使用次数等于你的熟练加值，完成一次长休后全部恢复。',
     status: 'implemented', sourceIds: TCE, minimumLevel: 12, requiredOptionIds: [PACT_OF_THE_TALISMAN],
+  },
+  {
+    id: 'invocation-2014-feral-transformation', name: '野性转化', englishName: 'Feral Transformation',
+    description: '以动作变为恐狼、巨蜘蛛或巨章鱼，最多一小时，长休恢复。保留心智属性、原有豁免熟练、可用技能及言语，可使用纯言语法术。形态、生命和溢出伤害由玩家结算。',
+    status: 'implemented', sourceIds: ['tp-humblewood-tales-index'], minimumLevel: 7,
+  },
+  {
+    id: 'invocation-2014-hexshredder', name: '巫咒撕裂者', englishName: 'Hexshredder',
+    description: '徒手利爪可用魅力攻击及计伤，造成 1d6 挥砍。可视为轻型契约武器，与另一把契约武器双持。',
+    status: 'implemented', sourceIds: ['tp-humblewood-tales-index'], requiredOptionIds: [PACT_OF_THE_BLADE],
+  },
+  {
+    id: 'invocation-2014-primal-summoner', name: '原初唤者', englishName: 'Primal Summoner',
+    description: '寻获魔宠增加闪现犬、亡命恶犬、豹与座狼形态，可用附赠动作命令魔宠攻击。伙伴行动及状态另记。',
+    status: 'implemented', sourceIds: ['tp-humblewood-tales-index'], requiredOptionIds: [PACT_OF_THE_CHAIN],
+  },
+  {
+    id: 'invocation-2014-hunters-grimoire', name: '猎人秘典', englishName: "Hunter's Grimoire",
+    description: '以证物完成十分钟仪式，在影之书标记一个猎物。携书时对该目标的智力检定有优势，查阅一分钟可由 DM 提供一条指定情报。',
+    status: 'implemented', sourceIds: ['tp-humblewood-tales-index'], requiredOptionIds: [PACT_OF_THE_TOME],
   },
 ]
 

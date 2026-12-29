@@ -13,7 +13,9 @@ import { RulesetPreferenceService } from '@/services/ruleset-preference'
 import { useCharacterDraftsStore } from '@/stores/character-drafts'
 import { draft2024, emptySpellSelections } from '../fixtures/draft-2024'
 
-const CLASS_IDS = rulesRepository2024.classes.map((classRule) => classRule.id)
+const CLASS_IDS = rulesRepository2024.classes
+  .filter((classRule) => classRule.sourceIds.includes('source-2024-phb'))
+  .map((classRule) => classRule.id)
 
 describe('B09-05 2024 车卡端到端验收', () => {
   beforeEach(() => {
@@ -22,6 +24,7 @@ describe('B09-05 2024 车卡端到端验收', () => {
   })
 
   it('12 个 2024 职业在 1／3／4／19／20 级都可展开时间线与起始装备（AC-01／AC-09）', () => {
+    expect(CLASS_IDS).toHaveLength(12)
     for (const classId of CLASS_IDS) {
       for (const level of [1, 3, 4, 19, 20]) {
         const draft = draft2024({ classId, targetLevel: level, subclassId: rulesRepository2024.subclasses.find((subclass) => subclass.classId === classId)?.id })

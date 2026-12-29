@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { rulesRepository2014 } from '@/rules/repository'
 import { subclasses2014 } from '@/rules/data/subclasses-2014'
+import { amonkhetSubclasses2014 } from '@/rules/data/subclasses-amonkhet-2014'
 import { obojimaSubclasses2014 } from '@/rules/data/third-party-subclasses-obojima-2014'
 import { ebonTidesSubclasses2014 } from '@/rules/data/third-party-subclasses-ebon-tides-2014'
 import { grimHollowSubclasses2014 } from '@/rules/data/third-party-subclasses-grim-hollow-2014'
@@ -14,8 +15,8 @@ import type { SubclassRule } from '@/types/rules'
 /**
  * G3-I2：第三方 2014 写法子职。
  *
- * 登记口径见各模块头注释：只登记选择与展示所需元数据 + 原创中文摘要（`selectable`），
- * 效果不进入自动计算；来源为第三方合作内容，默认关闭，需显式启用后才进入时间线候选。
+ * 登记包含选择、原创中文摘要及已核对的规则效果。
+ * 第三方合作内容默认关闭，需显式启用后才进入时间线候选。
  *
  * 新增书目时只需在 `books` 表里加一行。
  */
@@ -71,7 +72,7 @@ const books: readonly BookCase[] = [
     sourceId: 'tp-taldorei-index',
     subclasses: taldoreiSubclasses2014,
     subclassCount: 9,
-    featureCount: 52,
+    featureCount: 54,
     sampleEnglishNames: ['College of Tragedy', 'Oath of Open Sea', 'Way of the Cobalt Soul', 'Runechild', 'Blood Magic'],
     sampleClassId: 'class-2014-sorcerer',
     sampleSubclassId: 'subclass-2014-tp-tal-sorcerer-runechild',
@@ -152,11 +153,10 @@ describe('G3-I2 第三方 2014 子职', () => {
     }
   })
 
-  it.each(books)('$label 的子职不引入需要额外选项的数据（只登记摘要，不建 RuleOption）', (book) => {
+  it.each(books)('$label 的子职选项均可解析，必选特性具有候选数据', (book) => {
     for (const subclass of book.subclasses) {
       for (const feature of subclass.features) {
-        expect(feature.requiresChoice, feature.id).toBeUndefined()
-        expect(feature.optionIds, feature.id).toBeUndefined()
+        if (feature.requiresChoice) expect(feature.optionIds?.length, feature.id).toBeGreaterThan(0)
       }
       // 子职选项投影仍需存在（供时间线候选与来源过滤解析）
       expect(rulesRepository2014.getOption(subclass.id)?.id, subclass.id).toBe(subclass.id)
@@ -177,7 +177,7 @@ describe('G3-I2 第三方 2014 子职', () => {
   })
 
   it('全部第三方 2014 子职都已并入 subclasses2014，且 ID 唯一', () => {
-    const thirdParty = books.flatMap((book) => book.subclasses)
+    const thirdParty = [...books.flatMap((book) => book.subclasses), ...amonkhetSubclasses2014]
     expect(new Set(subclasses2014.map((item) => item.id)).size).toBe(subclasses2014.length)
     for (const subclass of thirdParty) {
       expect(subclasses2014.filter((item) => item.id === subclass.id), subclass.id).toHaveLength(1)

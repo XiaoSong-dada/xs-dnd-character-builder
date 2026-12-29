@@ -482,6 +482,119 @@ const seeds: readonly SubclassSeed[] = [
   },
 ]
 
+const preparedSpells: Readonly<Record<string, SubclassRule['alwaysPreparedSpellIdsByLevel']>> = {
+  'antimagic': {
+    6: ['spell-2024-counterspell'],
+    14: ['spell-2024-banishment'],
+  },
+  'skybalance': {
+    3: ['spell-2024-detect-magic', 'spell-2024-comprehend-languages'],
+  },
+  'guardian': {
+    3: ['spell-2024-alarm', 'spell-2024-shield-of-faith'],
+    5: ['spell-2024-lesser-restoration', 'spell-2024-warding-bond'],
+    9: ['spell-2024-beacon-of-hope', 'spell-2024-protection-from-energy'],
+    13: ['spell-2024-death-ward', 'spell-2024-guardian-of-faith'],
+    17: ['spell-2024-greater-restoration', 'spell-2024-raise-dead'],
+  },
+  'symbiosis': {
+    3: ['spell-2024-guidance', 'spell-2024-barkskin', 'spell-2024-entangle'],
+    5: ['spell-2024-plant-growth'],
+    6: ['spell-2024-haste'],
+    7: ['spell-2024-hallucinatory-terrain'],
+    9: ['spell-2024-tree-stride'],
+  },
+  'hungering-dark': {
+    3: ['spell-2024-tp-cthulhu-torchlight-confounding-shadows', 'spell-2024-tp-cthulhu-torchlight-tide-of-darkness', 'spell-2024-tp-cthulhu-torchlight-umbral-tendril', 'spell-2024-darkness'],
+    5: ['spell-2024-fear', 'spell-2024-tp-cthulhu-torchlight-shadowy-eruption'],
+    7: ['spell-2024-evard-s-black-tentacles', 'spell-2024-greater-invisibility'],
+    9: ['spell-2024-mislead', 'spell-2024-tp-cthulhu-torchlight-summon-shadow'],
+  },
+  'wildpath': {
+    3: ['spell-2024-goodberry'],
+    5: ['spell-2024-pass-without-trace'],
+    9: ['spell-2024-spirit-guardians'],
+    13: ['spell-2024-guardian-of-faith'],
+    17: ['spell-2024-mass-cure-wounds'],
+  },
+  'apocalypse': {
+    3: ['spell-2024-hellish-rebuke', 'spell-2024-thunderwave', 'spell-2024-darkness', 'spell-2024-phantasmal-force'],
+    5: ['spell-2024-tp-cthulhu-torchlight-doom', 'spell-2024-fear'],
+    7: ['spell-2024-blight', 'spell-2024-ice-storm'],
+    9: ['spell-2024-antilife-shell', 'spell-2024-insect-plague'],
+  },
+  'cat-court': {
+    3: ['spell-2024-tp-cthulhu-torchlight-cats-spring', 'spell-2024-animal-friendship', 'spell-2024-feather-fall', 'spell-2024-speak-with-animals', 'spell-2024-tp-cthulhu-torchlight-feline-grace', 'spell-2024-misty-step'],
+    5: ['spell-2024-haste', 'spell-2024-tp-cthulhu-torchlight-phantom-panther'],
+    7: ['spell-2024-freedom-of-movement', 'spell-2024-dimension-door'],
+    9: ['spell-2024-tp-cthulhu-torchlight-feline-chaos', 'spell-2024-telekinesis'],
+  },
+}
+
+
+const featureRules: Readonly<Record<string, Partial<SubclassFeature>>> = {
+  'drama/one-life-many-roles': {
+    grantedSpells: [{ spellId: 'spell-2024-disguise-self', alwaysPrepared: false, ability: 'cha', freeCastings: 1, recovery: 'short-rest' }],
+  },
+  'drama/stage-direction': {
+    resource: { maxFromAbility: { ability: 'cha', minimum: 1 }, recovery: 'long-rest' },
+  },
+  'drama/grand-finale': {
+    resource: { maxByLevel: [1], recovery: 'long-rest' },
+  },
+  'guardian/ward-of-the-guardian': {
+    resource: { maxFromAbility: { ability: 'cha', minimum: 1 }, recovery: 'long-rest' },
+  },
+  'guardian/guardian-angel': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '另可手动消耗一个五环法术位重置' },
+  },
+  'antimagic/sunder-the-weave': {
+    resource: { maxByLevel: [1], recovery: 'short-rest', note: '仅狂暴期间可免位、免成分施展法术反制，力量施法；手动结算移动和攻击' },
+  },
+  'antimagic/dimensional-duel': {
+    resource: { maxFromAbility: { ability: 'str', minimum: 1 }, recovery: 'long-rest', note: '仅激活狂暴时或狂暴期间免位、免成分施展放逐术，力量施法；手动处理专注和目标' },
+  },
+  'symbiosis/surge-of-sustenance': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '另手动消耗一次荒野变形' },
+  },
+  'hero/bolstering-presence': {
+    resource: { maxFromAbility: { ability: 'cha', minimum: 1 }, recovery: 'long-rest', shortRestFromLevel: 15 },
+  },
+  'hero/heroic-effort': {
+    resource: { maxFromAbility: { ability: 'cha', minimum: 1 }, recovery: 'long-rest' },
+  },
+  'skybalance/seeker': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '两道法术共用一次免位施法，感知施法；另可手动耗1点功力恢复' },
+  },
+  'skybalance/cosmic-restoration': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '另可手动耗4点功力恢复' },
+  },
+  'shadowstalker/shadow-motes': {
+    resource: { maxByLevel: Array.from({ length: 20 }, (_, index) => index + 1), recovery: 'long-rest', unit: '点', note: '将敌对生物生命值降至0时手动恢复1点' },
+  },
+  'shadowstalker/shadowed-succor': {
+    resource: { maxByLevel: [1], recovery: 'long-rest' },
+  },
+  'shadowstalker/true-shadow': {
+    resource: { maxByLevel: [1], recovery: 'long-rest' },
+  },
+  'apocalypse/visions-of-annihilation': {
+    resource: { maxFromAbility: { ability: 'wis', minimum: 0 }, recovery: 'long-rest' },
+  },
+  'cat-court/feline-form': {
+    resource: { maxFromAbility: { ability: 'cha', minimum: 1 }, recovery: 'long-rest' },
+  },
+  'cat-court/vexing-distraction': {
+    resource: { maxFromAbility: { ability: 'cha', minimum: 1 }, recovery: 'long-rest' },
+  },
+  'cat-court/nine-lives': {
+    resource: { maxByLevel: [9], recovery: 'long-rest', unit: '条命', note: '手动按具体致死条件消耗1、2、5或9条命' },
+  },
+  'cat-court/summon-the-coutriers': {
+    resource: { maxByLevel: [1], recovery: 'long-rest', note: '另可手动消耗一枚契约法术位恢复' },
+  },
+}
+
 const subclasses: readonly SubclassRule[] = seeds.map((seed) => {
   const id = `subclass-2024-tp-cbt-${seed.classSlug}-${seed.slug}`
   return {
@@ -491,6 +604,7 @@ const subclasses: readonly SubclassRule[] = seeds.map((seed) => {
     name: seed.name,
     englishName: seed.englishName,
     selectionLevel: 3,
+    alwaysPreparedSpellIdsByLevel: preparedSpells[seed.slug],
     summary: seed.summary,
     status: 'selectable',
     availability: 'player',
@@ -504,6 +618,7 @@ const subclasses: readonly SubclassRule[] = seeds.map((seed) => {
       summary: feature.summary,
       description: feature.description,
       kind: feature.kind,
+      ...featureRules[`${seed.slug}/${feature.slug}`],
       status: 'selectable',
       sourceIds: SOURCE_IDS,
     })),

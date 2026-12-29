@@ -1,3 +1,7 @@
+import { getMulticlassProficiencyReport, isMulticlassWeaponCovered } from '@/rules/multiclass-session'
+import { getClassLevel } from '@/rules/multiclass'
+import { listCharacterFeatures } from '@/rules/multiclass-features'
+import { getValidPersonaWornIds } from '@/rules/persona-mask-selection'
 import { getRulesRepository } from '@/rules/repositories'
 import { isWeaponTrainingCovered } from '@/rules/weapon-training'
 import { isSourceEnabled } from '@/rules/source-books'
@@ -47,6 +51,9 @@ function isProficient(draft: CharacterDraft, equipment: EquipmentRule): boolean 
     ?? (draft.classId ? CLASS_WEAPON_PROFICIENCIES[draft.classId] : undefined)
     : undefined
   if (isWeaponTrainingCovered(training, equipment)) return true
+  if (getValidPersonaWornIds(draft).includes('tp-vss-bard-persona-worn-gladiator')
+    && isWeaponTrainingCovered({ categories: ['martial'] }, equipment)) return true
+  if (draft.multiclass?.enabled && isMulticlassWeaponCovered(getMulticlassProficiencyReport(draft), equipment)) return true
   // 选择类特性可附带武器训练（如 2024 牧师圣职·保护者）。
   for (const selection of draft.selections) {
     if (selection.invalidatedAt) continue
@@ -56,11 +63,8 @@ function isProficient(draft: CharacterDraft, equipment: EquipmentRule): boolean 
     }
   }
   // 子职特性可授予武器训练（如 2024 勇气学院·战争训练）。
-  const subclass = draft.subclassId ? repository.getSubclass(draft.subclassId) : undefined
-  for (const feature of subclass?.features ?? []) {
-    if (feature.level > draft.targetLevel) continue
-    if (!subclass || subclass.classId !== draft.classId || !isSourceEnabled(subclass.sourceIds, draft.enabledSourceIds, repository)
-      || !isSourceEnabled(feature.sourceIds, draft.enabledSourceIds, repository)) continue
+  for (const feature of listCharacterFeatures(draft, repository)) {
+    if (!('subclassId' in feature) || !isSourceEnabled(feature.sourceIds, draft.enabledSourceIds, repository)) continue
     if (isWeaponTrainingCovered(feature.weaponTraining, equipment)) return true
   }
   const race = draft.raceId ? repository.getRace(draft.raceId) : undefined
@@ -102,8 +106,12 @@ export function deriveWeaponAttack(
   const monkDexterity = classActive && ['class-2014-monk', 'class-2024-monk'].includes(draft.classId ?? '')
     && isMonkWeapon(equipment) && !activeEquipment.some((item) => item.category === 'armor' || item.category === 'shield'
       || (item.category === 'weapon' && !isMonkWeapon(item)))
+  const expertStrike = draft.ruleset === '5e-2024' && draft.enabledSourceIds?.includes('source-2024-tp-grim-hollow')
+    && getClassLevel(draft, 'class-2024-monster-hunter') >= 5 ? Math.max(0, derived.modifiers.int) : 0
+  const overkill = draft.ruleset === '5e-2024' && draft.enabledSourceIds?.includes('source-2024-tp-valdas-spire') && getClassLevel(draft, 'class-2024-gunslinger') >= 11
+  const firearm = equipment.weaponProperties?.includes('firearm')
   const isRanged = equipment.weaponKind.endsWith('ranged')
-  const ability: AbilityKey = subclassActive && draft.subclassId === 'subclass-2014-artificer-battle-smith' && draft.targetLevel >= 3 && magicBonus > 0
+  const ability: AbilityKey = subclassActive && (draft.subclassId === 'subclass-2014-artificer-battle-smith' || draft.subclassId === 'subclass-2024-efa-artificer-battle-smith') && draft.targetLevel >= 3 && magicBonus > 0
     ? 'int' : equipment.weaponProperties?.includes('finesse') || monkDexterity
     ? derived.modifiers.dex >= derived.modifiers.str ? 'dex' : 'str'
     : isRanged ? 'dex' : 'str'
@@ -117,9 +125,9 @@ export function deriveWeaponAttack(
     name: equipment.name,
     ability,
     proficient,
-    attackBonus: derived.modifiers[ability] + (proficient ? derived.proficiencyBonus.value : 0) + magicBonus + effects.attackBonus + manualAttackBonus,
-    damageBonus: derived.modifiers[ability] + magicBonus + effects.damageBonus + manualDamageBonus,
-    damageDice: equipment.damageDice,
+    attackBonus: derived.modifiers[ability] + (proficient ? derived.proficiencyBonus.value : 0) + magicBonus + effects.attackBonus + expertStrike + manualAttackBonus,
+    damageBonus: (firearm && !overkill ? 0 : derived.modifiers[ability]) + magicBonus + effects.damageBonus + expertStrike + manualDamageBonus,
+    damageDice: equipment.damageDice + (isRanged && overkill && !firearm ? '+1d8' : ''),
     versatileDamageDice: equipment.versatileDamageDice,
     damageType: equipment.damageType,
     range: equipment.range,

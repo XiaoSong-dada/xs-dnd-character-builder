@@ -13,6 +13,12 @@ const PLACEHOLDER_PATTERNS = [/元数据/, /待补/, /效果以规则来源为�
  * 2014／奇械师「快速建卡 Quick Build」的最高属性建议），见需求文档 §3.2 与 U02 更新计划 §2。
  */
 const EXPECTED_PRIMARY_ABILITIES: Readonly<Record<string, readonly string[]>> = {
+  'blood hunter': ['str', 'dex'],
+  'illrigger': ['str','dex','cha'],
+  'pugilist': ['str'],
+  'gunslinger': ['dex'],
+  'monster hunter': ['str','dex','int'],
+  'kindred': ['cha'],
   artificer: ['int'],
   psion: ['int'],
   barbarian: ['str'],
@@ -33,9 +39,11 @@ describe('职业介绍与职业详情（U02）', () => {
   const classes2014 = rulesRepository2014.classes
   const classes2024 = rulesRepository2024.classes
 
-  it('2014 的 13 个职业与 2024 的 14 个职业（含 UA 奇械师与灵能使）都登记了职业介绍', () => {
-    expect(classes2014).toHaveLength(13)
-    expect(classes2024).toHaveLength(14)
+  it('两版既有职业和扩展职业都登记了职业介绍', () => {
+    const extra = ['class-2024-kindred', 'class-2024-monster-hunter', 'class-2024-gunslinger', 'class-2024-pugilist', 'class-2014-illrigger', 'class-2014-blood-hunter', 'class-2024-efa-artificer']
+    expect(classes2014.filter(c => !extra.includes(c.id))).toHaveLength(13)
+    expect([...classes2014, ...classes2024].filter(c => extra.includes(c.id)).map(c => c.id).sort()).toEqual(extra.sort())
+    expect(classes2024.filter(c => !extra.includes(c.id))).toHaveLength(14)
     for (const classRule of [...classes2014, ...classes2024]) {
       const introduction = classRule.introduction ?? ''
       expect(introduction.trim(), `${classRule.id} 应有职业介绍`).not.toBe('')
@@ -64,7 +72,7 @@ describe('职业介绍与职业详情（U02）', () => {
     }
   })
 
-  it('主要属性与 5e 不全书核对清单一致（27 个职业）', () => {
+  it('主要属性与 5e 不全书核对清单一致', () => {
     for (const classRule of [...classes2014, ...classes2024]) {
       const expected = EXPECTED_PRIMARY_ABILITIES[classRule.englishName.toLowerCase()]
       expect(expected, `${classRule.id} 缺少核对清单项`).toBeTruthy()

@@ -30,6 +30,7 @@ import type {
   LegacyDraftRecord,
   RulesetId,
 } from '@/types/character'
+import type { SessionState } from '@/types/session-state'
 
 const DEFAULT_ABILITIES: AbilityScores = { str: 15, dex: 14, con: 13, int: 8, wis: 12, cha: 10 }
 
@@ -119,7 +120,13 @@ export const useCharacterDraftsStore = defineStore('character-drafts', () => {
 
   // 删除已经按 ID 写入存储，避免自动保存再次覆盖其余角色的原始记录。
   const removedIds = new Set<string>()
+  let committedDrafts: string | undefined
   watch(() => drafts.value.slice(), (value, previous) => {
+    if (committedDrafts !== undefined) {
+      const alreadySaved = committedDrafts === JSON.stringify(value)
+      committedDrafts = undefined
+      if (alreadySaved) return
+    }
     if (removedIds.size) {
       const retained = previous.filter(draft => !removedIds.has(draft.id))
       removedIds.clear()
@@ -238,6 +245,49 @@ export const useCharacterDraftsStore = defineStore('character-drafts', () => {
     return true
   }
 
+  /** 同时提交跑团状态与时间线选择；回调负责计算完整的新局内状态，返回 undefined 表示拒绝操作。 */
+  function commitSessionAndSelections(
+    draftId: string,
+    update: (draft: CharacterDraft, state: SessionState | undefined) => { selections: CharacterDraft['selections']; state: SessionState } | undefined,
+  ): boolean {
+    const current = drafts.value.find(draft => draft.id === draftId)
+    if (!current) return false
+    let previousState: SessionState | undefined
+    let result: ReturnType<typeof update>
+    try {
+      previousState = SessionStateStorageService.load(draftId)
+      result = update(current, previousState)
+    } catch {
+      return false
+    }
+    if (!result || result.state.draftId !== draftId) return false
+
+    const next = { ...current, selections: result.selections, updatedAt: new Date().toISOString() }
+    const nextDrafts = drafts.value.map(draft => draft.id === draftId ? next : draft)
+    const snapshot = JSON.stringify(nextDrafts)
+    try {
+      SessionStateStorageService.save(result.state)
+    } catch {
+      return false
+    }
+    try {
+      DraftStorageService.saveAll(nextDrafts)
+    } catch {
+      // localStorage 的单键 setItem 失败时不改变该键，只需恢复已写入的局内状态。
+      try {
+        if (previousState) SessionStateStorageService.save(previousState)
+        else SessionStateStorageService.remove(draftId)
+      } catch {
+        // 存储可能持续不可用，仍保持 Pinia 中原有草稿。
+      }
+      return false
+    }
+    committedDrafts = snapshot
+    removedIds.clear()
+    drafts.value = nextDrafts
+    return true
+  }
+
   function updateManualEdits(manualEdits: CharacterManualEdits): void {
     updateDraft({ manualEdits })
   }
@@ -325,6 +375,7 @@ export const useCharacterDraftsStore = defineStore('character-drafts', () => {
     deleteDraft,
     updateDraft,
     updateDraftById,
+    commitSessionAndSelections,
     updateManualEdits,
     setStep,
     saveSelection,

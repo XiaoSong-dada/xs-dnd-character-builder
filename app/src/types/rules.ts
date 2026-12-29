@@ -28,10 +28,11 @@ export type CheckpointKind =
 export type FeatCategory = 'origin' | 'general' | 'fighting-style' | 'epic-boon' | 'dragonmark' | 'wild-talent' | 'dark-gift' | 'bloodline'
 
 /** 护甲训练类别；2024 前置与熟练均以此为口径。 */
-export type ArmorTraining = 'light' | 'medium' | 'heavy' | 'shield'
+export type ArmorTraining = 'breastplate' | 'light' | 'medium' | 'heavy' | 'shield'
 
 /** 武器训练：类别（简易／军用）、指定武器 ID，以及按词条覆盖的军用武器（如游荡者的灵巧／轻型军用）。 */
 export interface WeaponTraining {
+  readonly martialRanged?: boolean
   readonly categories?: readonly ('simple' | 'martial')[]
   /** 具备其中任一属性的军用武器同样熟练（如 2024 游荡者的 finesse／light）。 */
   readonly martialProperties?: readonly string[]
@@ -62,6 +63,8 @@ export interface UnarmoredDefenseRule {
 
 /** 职业／子职资源（B08 登记，B10 结算）：简单计数池的上限与恢复。 */
 export interface ClassResource {
+  /** 按角色总等级取熟练加值，可指定起算职业等级或除数（向上取整）。 */
+  readonly usesProficiencyBonus?: boolean | { readonly fromClassLevel?: number; readonly divisor?: number }
   /** 1—20 级上限；索引 = 等级−1；0 表示该等级尚未获得。使用 maxFromAbility 时省略。 */
   readonly maxByLevel?: readonly number[]
   readonly recovery: 'short-rest' | 'long-rest' | 'none' | 'special'
@@ -70,7 +73,7 @@ export interface ClassResource {
   /** 数值单位（缺省“次”，如奥术回想为“环级”）。 */
   readonly unit?: string
   /** 上限来自属性调整值（如 2024 诗人激励＝魅力调整值，至少 1 次）；提供时优先于 maxByLevel。 */
-  readonly maxFromAbility?: { readonly ability: AbilityKey; readonly minimum: number; readonly multiplier?: number }
+  readonly maxFromAbility?: { readonly ability: AbilityKey; readonly minimum: number; readonly multiplier?: number; readonly offset?: number }
   /** 在等级表上限之外再加一项属性调整值（如防护师奥术守御＝2×等级＋智力调整值）。 */
   readonly abilityBonus?: AbilityKey
   /** 短休只恢复固定数量（如 2024 狂暴／回气短休恢复 1 次）；缺省为短休全部恢复。 */
@@ -95,6 +98,21 @@ export type PlayStyleTag =
   | 'skirmisher' // 机动游击
 
 export interface RuleOption {
+  /** 仅在所属物种检查点选择合法、来源开启时生效。 */
+  readonly speciesEffect?: {
+    readonly hitPointsPerLevel?: number
+    readonly speedBonus?: number
+    readonly initiativeProficiency?: boolean
+    readonly unarmoredBase?: number
+    readonly armorTraining?: ArmorTraining
+    readonly lightArmorBonus?: number
+    readonly skillId?: string
+    readonly toolId?: string
+    readonly speed?: number
+    readonly savingThrowBonus?: AbilityKey
+    readonly alignment?: '善良' | '邪恶'
+    readonly armor?: { readonly base: number; readonly ability: 'str' | 'dex'; readonly cap?: number; readonly training?: 'medium' | 'heavy' }
+  }
   readonly id: string
   readonly name: string
   /** 英文名（可选：选项类条目如超魔、战技等需要时登记）。 */
@@ -167,6 +185,8 @@ export interface SpellGrantSpec {
 export interface SpellPoolSpec {
   /** 固定法术环级；省略时按施法配置取 0—当前最高可用环级（配合 includeCantrips）。 */
   readonly level?: number
+  /** 未指定固定环级时，将当前可用最高环再限制到该环级。 */
+  readonly maximumLevel?: number
   /** 学派中文名（如“预言”“惑控”）。 */
   readonly schools?: readonly string[]
   readonly ritualOnly?: boolean
@@ -182,6 +202,8 @@ export interface SpellPoolSpec {
 export interface FixedSpellGrant {
   readonly spellId: string
   readonly alwaysPrepared?: boolean
+  /** 明确许可通过此固定授予使用普通法术位施放。 */
+  readonly canCastWithSpellSlots?: boolean
   readonly freeCastings?: number
   /**
    * 免费次数随熟练加值或属性调整值变化（如森林侏儒动物交谈随熟练加值、星图光导箭随感知调整值）。
@@ -189,6 +211,8 @@ export interface FixedSpellGrant {
    */
   readonly freeCastingsFrom?: 'proficiency-bonus' | { readonly ability: AbilityKey; readonly minimum: number }
   readonly recovery?: 'long-rest' | 'short-rest'
+  /** 短休只恢复固定次数；缺省恢复全部。 */
+  readonly shortRestRecovery?: number
   readonly ability?: AbilityKey
   /** 达到该等级后本授予生效（如基础龙纹 3 级追加始终准备法术）。 */
   readonly minimumLevel?: number
@@ -201,7 +225,6 @@ export interface SpeciesSpellGrant extends FixedSpellGrant {
   /** 仅通过该种族特质施放本法术时免材料；不改写法术本身的成分。 */
   readonly waivesMaterialComponents?: boolean
   readonly waivedComponents?: readonly ('verbal' | 'somatic' | 'material')[]
-  readonly canCastWithSpellSlots?: boolean
   readonly atWill?: boolean
   readonly targetRestriction?: 'snakes-only' | 'self-only'
   readonly castingNote?: string
@@ -222,6 +245,7 @@ export interface FeatChoiceSpec {
   /** 属性提升上限（2024 通用专长 20、传奇恩惠 30）；省略时按 20 处理。 */
   readonly abilityCap?: number
   /** 所选技能未熟练则获得熟练、已熟练则获得专精（如敏锐心灵、观察力）。 */
+  readonly grantsExpertise?: boolean
   readonly expertiseIfProficient?: boolean
   /** 带法术专长的子选择声明始终准备、免费次数与施法属性。 */
   readonly spellGrant?: SpellGrantSpec
@@ -303,7 +327,7 @@ export interface ChoiceCheckpoint {
   /** 法术级候选的施法时间过滤（如法术精通只允许“动作”）；与 candidateKind 配合。 */
   readonly spellCastingTime?: string
   /** 武器精通候选范围（缺省任意；`melee` 近战限定，`proficient` 限职业熟练武器）。 */
-  readonly weaponMasteryFilter?: 'melee' | 'proficient' | 'any'
+  readonly weaponMasteryFilter?: 'ranged' | 'melee' | 'proficient' | 'any'
   /** 候选卡片的展示形式：`card` 为紧凑卡（默认），`expandable` 可展开读取完整详情。 */
   readonly optionPresentation?: 'card' | 'expandable'
 }
@@ -475,6 +499,7 @@ export interface SpellbookExtraRule {
 
 /** 种族／物种特性。各规则集独立登记，常驻或按等级自动获得。 */
 export interface RaceFeature {
+  readonly damageByLevel?: readonly { readonly level: number; readonly dice: string }[]
   readonly saveDc?: { readonly ability?: AbilityKey; readonly abilityCheckpointId?: string }
   readonly naturalAttack?: { readonly ability: AbilityKey; readonly damageDice: string }
   readonly selectionRequirement?: { readonly checkpointId: string; readonly optionId?: string; readonly additionalCheckpointIds?: readonly string[] }
@@ -508,6 +533,18 @@ export interface BackgroundFeature {
 }
 
 export interface SubclassFeature {
+  readonly fixedSkillProficiencies?: readonly string[]
+  /** 子职特性固定授予的工具熟练，使用规则集工具条目 ID。 */
+  readonly toolProficiencies?: readonly string[]
+  readonly weaponMasteryFilter?: ChoiceCheckpoint['weaponMasteryFilter']
+  readonly skillExpertise?: readonly string[]
+  readonly savingThrowProficiency?: AbilityKey
+  readonly skillProficiencyOrExpertise?: readonly string[]
+  readonly grantsChosenSkillProficiency?: boolean
+  readonly grantsExpertiseInAlreadyProficientChosenSkills?: boolean
+  readonly savingThrowBonuses?: Readonly<Partial<Record<AbilityKey, number>>>
+  readonly selectionsByProficiency?: boolean
+  readonly clearsExhaustionOnLongRest?: boolean
   readonly id: string
   readonly subclassId: string
   readonly name: string
@@ -526,6 +563,10 @@ export interface SubclassFeature {
   /** 选择检查点的最少/最多选择数（缺省 1/1；多选特性如战斗大师战技填写 3/3）。 */
   readonly minSelections?: number
   readonly maxSelections?: number
+  /** 按所属职业的当前等级索引（1 级从索引 0 开始）；超过表长后沿用最后一项。 */
+  readonly selectionCountByLevel?: readonly number[]
+  /** 可留空的特性选择；最少选择数为 0。 */
+  readonly optionalChoice?: boolean
   /** 动态候选池类型（如 2024 逸闻学院·魔法探秘的法术池）。 */
   readonly candidateKind?: CheckpointCandidateKind
   /** 同一唯一组内的选项不得跨检查点重复（如魔射手奥术射击跨等级去重）。 */
@@ -548,6 +589,8 @@ export interface SubclassFeature {
   readonly shortRestExhaustionReduction?: number
   /** 本特性固定授予的免费施法（如 2024 精宸所与的妖精召唤术长休免费 1 次）。 */
   readonly grantedSpells?: readonly FixedSpellGrant[]
+  /** 本特性固定额外入书的法术，不占升级入书名额，也不自动准备。 */
+  readonly fixedSpellbookSpellIds?: readonly string[]
   /** 本特性额外授予的“自选语言”数量（如 2024 紫龙骑士骑士使节额外掌握一门语言）。 */
   readonly languageChoices?: number
   /** 所选技能获得专精（如知识领域·知识祝福）：检查点选项为技能 ID。 */
@@ -558,6 +601,7 @@ export interface SubclassFeature {
 
 /** 职业等级特性（2014 基础职业）。升级增强项每个等级各登记一条；需要玩家选择的特性标记 requiresChoice。 */
 export interface ClassFeature {
+  readonly clearsExhaustionOnLongRest?: boolean
   readonly id: string
   readonly classId: string
   readonly name: string
@@ -585,6 +629,8 @@ export interface ClassFeature {
 }
 
 export interface RaceRule {
+  /** 需要包含在既有语言名额内的语言，不另加名额。 */
+  readonly requiredLanguageSelections?: readonly string[]
   readonly armorClassBonus?: number
   readonly countsAsRaceIds?: readonly string[]
   readonly ancestralMovement?: readonly { readonly kind: 'climb' | 'fly' | 'swim'; readonly speed: number; readonly usesWalkingSpeed?: boolean; readonly condition: string }[]
@@ -666,6 +712,12 @@ export interface RaceRule {
 }
 
 export interface BackgroundRule {
+  /** 背景要求从限定技能中选择，结果保存在草稿的 backgroundSkillIds。 */
+  readonly skillChoices?: { readonly count: number; readonly optionIds: readonly string[] }
+  /** 额外语言中至少有一门须出自该表。 */
+  readonly requiredLanguageOptions?: readonly string[]
+  /** 仅加入施法职业候选池，不直接授予。 */
+  readonly expandedSpellPool?: readonly string[]
   readonly id: string
   readonly ruleset: RulesetId
   readonly name: string
@@ -699,7 +751,7 @@ export interface BackgroundRule {
   readonly originFeatSubstitutions?: readonly { readonly category: FeatCategory; readonly sourceIds: readonly string[] }[]
   /** 2024 背景的三项属性候选（+2/+1 或各 +1）；2014 背景省略。 */
   readonly abilityChoices?: readonly AbilityKey[]
-  /** 2024 背景的可选工具规格（如工匠工具、乐器、赌具）。 */
+  /** 背景的可选工具规格（如工匠工具、乐器、赌具）。 */
   readonly toolChoices?: { readonly count: number; readonly optionIds?: readonly string[] }
   /** 2024 装备 A 的物品显示名；B07 建立装备库后转为稳定 ID 引用。 */
   readonly startingEquipmentOptionA?: readonly string[]
@@ -736,7 +788,7 @@ export interface EquipmentRule {
   /** 武器伤害类型（如 '穿刺'）；仅武器条目使用。 */
   readonly damageType?: string
   /** 结构化武器特性；规则计算不得解析展示用 description。 */
-  readonly weaponProperties?: readonly ('finesse' | 'light' | 'heavy' | 'reach' | 'loading' | 'ammunition' | 'thrown' | 'two-handed' | 'versatile')[]
+  readonly weaponProperties?: readonly ('firearm' | 'finesse' | 'light' | 'heavy' | 'reach' | 'loading' | 'ammunition' | 'thrown' | 'two-handed' | 'versatile')[]
   /** 两用武器双手持握时的伤害骰。 */
   readonly versatileDamageDice?: string
   /** 弹药或投掷武器的常规/长程距离（尺）。 */
@@ -822,6 +874,7 @@ export interface ClassStartingEquipmentRule {
 }
 
 export interface BackgroundStartingEquipmentRule {
+  readonly sp?: number
   readonly backgroundId: string
   readonly grants?: readonly EquipmentGrant[]
   readonly gp?: number

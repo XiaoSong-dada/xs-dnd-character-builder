@@ -1,3 +1,6 @@
+import { getSpeciesEffectOptions } from '@/rules/origins'
+import { getValidPersonaWornIds } from '@/rules/persona-mask-selection'
+import { eeReplacement } from '@/rules/data/exploring-eberron-2024'
 import {
   ABILITY_KEYS,
   ABILITY_LABELS,
@@ -7,6 +10,7 @@ import { ABILITY_IMPROVEMENT_OPTION_IDS_2024 } from '@/rules/data/feats-2024'
 import { SKILL_IDS } from '@/rules/data/skill-ids'
 import { getRulesRepository } from '@/rules/repositories'
 import { getClassLevel, getTotalLevel } from '@/rules/multiclass'
+import { listCharacterFeatures } from '@/rules/multiclass-features'
 import { isSourceEnabled } from '@/rules/source-books'
 import type { AbilityKey, AbilityScores, CharacterDraft, ManualFeatGrant, RulesetId } from '@/types/character'
 import type { ArmorTraining, BackgroundRule, ChoiceCheckpoint, FeatCategory, FeatChoiceSpec, FeatRule, RulesRepository } from '@/types/rules'
@@ -21,6 +25,7 @@ export interface AbilityImprovementSelection {
 export interface FeatEligibilityContext {
   readonly abilities: AbilityScores
   readonly classId: string
+  readonly hasKindredClass?: boolean
   readonly canCastSpells: boolean
   readonly raceId?: string
   readonly subraceId?: string
@@ -75,6 +80,8 @@ function candidateBackgroundFeatCheckpointId(background: BackgroundRule | undefi
 /** 系统／手动授予共用的父实例存活判断，避免已移除手动专长的孤立子选择继续派生。 */
 export function isFeatGrantParentActive(draft: CharacterDraft, parentCheckpointId: string, featId: string): boolean {
   if (!isSelectionCheckpointActive(draft, parentCheckpointId)) return false
+  if (featId.startsWith('feat-2024-tp-ee-')) return listFeatGrants(draft, getRulesRepository(draft.ruleset))
+    .some(g => g.featId === featId && g.checkpointId === parentCheckpointId)
   if (parentCheckpointId.startsWith('manual-feat-')) {
     return (draft.manualEdits?.addedFeats ?? []).some((grant) =>
       manualFeatParentCheckpointId(grant.instanceId) === parentCheckpointId && grant.featId === featId)
@@ -82,7 +89,7 @@ export function isFeatGrantParentActive(draft: CharacterDraft, parentCheckpointI
   const repository = getRulesRepository(draft.ruleset)
   const background = draft.backgroundId ? repository.getBackground(draft.backgroundId) : undefined
   const isCandidateBackgroundParent = parentCheckpointId === candidateBackgroundFeatCheckpointId(background)
-  if (!isCandidateBackgroundParent && draft.selections.some((item) =>
+  if (!isCandidateBackgroundParent && !parentCheckpointId.endsWith('-ee-replacement') && draft.selections.some((item) =>
     item.checkpointId === parentCheckpointId && !item.invalidatedAt && item.optionIds.includes(featId))) return true
   // 候选背景的子任务随实际授予生效；固定授予使用没有父选择记录的虚拟检查点。
   return listFeatGrants(draft, repository).some((grant) =>
@@ -248,6 +255,10 @@ export function getFeatEligibility(
   context: FeatEligibilityContext,
 ): { available: boolean; reasons: readonly string[] } {
   const reasons: string[] = []
+  const kindred = context.hasKindredClass ?? context.classId === 'class-2024-kindred'
+  if (selectedFeat.id.startsWith('feat-2024-tp-vtm-') && !kindred
+    && !(selectedFeat.category === 'bloodline' && context.acquiredFeatIds?.includes('feat-2024-tp-thin-blooded'))) reasons.push('需要血族职业')
+  if (selectedFeat.id === 'feat-2024-tp-thin-blooded' && kindred) reasons.push('薄血与血族职业互斥')
   const minimumLevel = selectedFeat.prerequisite?.minimumLevel
   if (minimumLevel !== undefined && (context.level === undefined || context.level < minimumLevel)) {
     reasons.push(`需要${minimumLevel}级`)
@@ -384,8 +395,15 @@ export function isSelectionCheckpointActive(draft: CharacterDraft, checkpointId:
 /** 汇总角色当前实际获得的专长，用于派生、重复校验与来源解释。 */
 export function listFeatGrants(draft: CharacterDraft, repository: RulesRepository): readonly FeatGrant[] {
   const grants: FeatGrant[] = []
+  const isEligibleEberronFeat = (feat: FeatRule) => !feat.id.startsWith('feat-2024-tp-ee-') ||
+    ((feat.prerequisite?.minimumLevel ?? 1) <= draft.targetLevel &&
+      (!feat.prerequisite?.requiredRaceIds || (feat.prerequisite.requiredRaceIds.includes(draft.raceId ?? '') &&
+        isSourceEnabled(repository.getRace(draft.raceId ?? '')?.sourceIds ?? [], draft.enabledSourceIds, repository))))
   const background = draft.backgroundId ? repository.getBackground(draft.backgroundId) : undefined
-  const backgroundCheckpointId = candidateBackgroundFeatCheckpointId(background)
+  const replacement = eeReplacement(background, draft.raceId, draft.enabledSourceIds, repository.feats)
+  const replaced = replacement && draft.selections.some(s => !s.invalidatedAt && s.checkpointId === replacement.id
+    && s.optionIds.length === 1 && replacement.optionIds.includes(s.optionIds[0] ?? ''))
+  const backgroundCheckpointId = replaced ? replacement.id : candidateBackgroundFeatCheckpointId(background)
   if (background && isSourceEnabled(background.sourceIds, draft.enabledSourceIds, repository)) {
     const chosen = backgroundCheckpointId
       ? draft.selections.find((item) => item.checkpointId === backgroundCheckpointId && !item.invalidatedAt)
@@ -413,13 +431,14 @@ export function listFeatGrants(draft: CharacterDraft, repository: RulesRepositor
   }
   for (const selection of draft.selections) {
     // 候选背景检查点由上方背景分支统一授予。
-    if (selection.invalidatedAt || selection.checkpointId === backgroundCheckpointId) continue
+    if (selection.invalidatedAt || selection.checkpointId === backgroundCheckpointId || selection.checkpointId.endsWith('-ee-replacement')) continue
     // 孤立选择（换背景／物种后残留的旧起源专长检查点）不再授予。
     if (!isSelectionCheckpointActive(draft, selection.checkpointId)) continue
     for (const optionId of selection.optionIds) {
       const feat = repository.getFeat(optionId)
       if (!feat) continue
       if (!isSourceEnabled(feat.sourceIds, draft.enabledSourceIds, repository)) continue
+      if (!isEligibleEberronFeat(feat)) continue
       const sourceKind = grantSourceKind(selection.checkpointId)
       grants.push({
         instanceId: buildFeatGrantInstanceId(sourceKind, selection.checkpointId, feat.id, selection.checkpointId),
@@ -434,6 +453,7 @@ export function listFeatGrants(draft: CharacterDraft, repository: RulesRepositor
     if (!isSelectionCheckpointActive(draft, manualFeatParentCheckpointId(manualGrant.instanceId))) continue
     const feat = repository.getFeat(manualGrant.featId)
     if (!feat || !isSourceEnabled(feat.sourceIds, draft.enabledSourceIds, repository)) continue
+    if (!isEligibleEberronFeat(feat)) continue
     grants.push({
       instanceId: manualGrant.instanceId,
       featId: feat.id,
@@ -546,7 +566,13 @@ export function collectFeatSkillSelections(draft: CharacterDraft, repository: Ru
   const proficiencies = new Set<string>()
   const expertise = new Set<string>()
   const conditional: string[] = []
-  const allSkills = listActiveFeats(draft, repository).some((feat) => feat.grantsAllSkillProficiencies === true)
+  const active = listActiveFeats(draft, repository)
+  if (active.some(f => f.id === 'feat-2024-tp-aquatic-adaptation')) proficiencies.add('skill-athletics')
+  if (active.some(f => f.id === 'feat-2024-tp-ee-kheshdar-training')) {
+    proficiencies.add('skill-stealth')
+    expertise.add('skill-stealth')
+  }
+  const allSkills = active.some((feat) => feat.grantsAllSkillProficiencies === true)
   for (const selection of draft.selections) {
     if (selection.invalidatedAt || !selection.checkpointId.startsWith('feat-child:') || !isSelectionCheckpointActive(draft, selection.checkpointId)) continue
     const [, parentCheckpointId, featId, choiceId] = selection.checkpointId.split(':')
@@ -564,6 +590,7 @@ export function collectFeatSkillSelections(draft: CharacterDraft, repository: Ru
         continue
       }
       if (choice.candidateKind !== 'all-skills') continue
+      if (choice.grantsExpertise) expertise.add(optionId)
       if (choice.expertiseIfProficient) conditional.push(optionId)
       else proficiencies.add(optionId)
     }
@@ -574,6 +601,8 @@ export function collectFeatSkillSelections(draft: CharacterDraft, repository: Ru
 /** 角色当前护甲训练：职业授予 + 已生效专长授予。 */
 export function collectArmorTrainings(draft: CharacterDraft, repository: RulesRepository): readonly ArmorTraining[] {
   const trainings = new Set<ArmorTraining>()
+  if (getValidPersonaWornIds(draft).includes('tp-vss-bard-persona-worn-gladiator')) trainings.add('shield')
+  for (const effect of getSpeciesEffectOptions(draft, repository)) if (effect.armorTraining) trainings.add(effect.armorTraining)
   const classRule = draft.classId ? repository.getClass(draft.classId) : undefined
   if (classRule && isSourceEnabled(classRule.sourceIds, draft.enabledSourceIds, repository)) {
     for (const training of classRule.armorTraining ?? []) trainings.add(training)
@@ -591,12 +620,8 @@ export function collectArmorTrainings(draft: CharacterDraft, repository: RulesRe
     }
   }
   // 子职特性可授予训练（如 2024 勇气学院·战争训练）。
-  const subclass = draft.subclassId ? repository.getSubclass(draft.subclassId) : undefined
-  for (const feature of subclass?.features ?? []) {
-    if (feature.level > draft.targetLevel) continue
-    if (!subclass || subclass.classId !== draft.classId
-      || !isSourceEnabled(subclass.sourceIds, draft.enabledSourceIds, repository)
-      || !isSourceEnabled(feature.sourceIds, draft.enabledSourceIds, repository)) continue
+  for (const feature of listCharacterFeatures(draft, repository)) {
+    if (!('subclassId' in feature) || !isSourceEnabled(feature.sourceIds, draft.enabledSourceIds, repository)) continue
     for (const training of feature.armorTraining ?? []) trainings.add(training)
   }
   return [...trainings]

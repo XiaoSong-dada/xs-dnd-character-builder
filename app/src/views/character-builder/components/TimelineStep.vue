@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { listCharacterFeatures } from '@/rules/multiclass-features'
 import { computed, ref, watch } from 'vue'
 
 import ListShell from '@/components/ui/ListShell.vue'
@@ -81,7 +82,7 @@ const subclassFeatures = computed(() => selectedSubclassId.value ? rulesReposito
 const classFeatures = computed(() => getClassEntries(props.draft).flatMap((entry) => {
   const classRule = rulesRepository.value.getClass(entry.classId)
   if (!classRule) return []
-  return (classRule.features ?? [])
+  return listCharacterFeatures(props.draft).filter(f => 'classId' in f && f.classId === classRule.id)
     .filter((feature) => !feature.requiresChoice && feature.level <= entry.level)
     .map((feature) => ({ feature, className: classRule.name, classLevel: entry.level, classId: entry.classId }))
 }))

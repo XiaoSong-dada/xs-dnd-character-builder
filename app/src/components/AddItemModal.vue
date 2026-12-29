@@ -13,12 +13,13 @@ import {
   type EquipmentFilterRarity,
 } from '@/rules/equipment-filter'
 import { loadItemCatalog } from '@/rules/item-catalog-loader'
-import type { RulesetId } from '@/types/character'
+import { getClassLevel } from '@/rules/multiclass'
+import type { CharacterDraft, RulesetId } from '@/types/character'
 import { useRulesRepository } from '@/hooks/useRulesRepository'
 import { isSourceEnabled } from '@/rules/source-books'
 import type { EquipmentRule } from '@/types/rules'
 
-const props = withDefaults(defineProps<{ open: boolean; enabledSourceIds?: readonly string[]; ruleset?: RulesetId }>(), { ruleset: '5e-2014' })
+const props = withDefaults(defineProps<{ open: boolean; draft?: CharacterDraft; enabledSourceIds?: readonly string[]; ruleset?: RulesetId }>(), { ruleset: '5e-2014' })
 const emit = defineEmits<{
   close: []
   add: [payload: { itemId: string; quantity: number; equip: boolean }]
@@ -230,6 +231,11 @@ function detailLines(item: EquipmentRule): string[] {
   if (item.magicItemCategory) lines.push(`魔法类别：${MAGIC_CATEGORY_LABELS[item.magicItemCategory]}`)
   if (item.rarity) lines.push(`稀有度：${RARITY_LABELS[item.rarity]}`)
   if (item.attunement === 'required') lines.push('需要同调')
+  if (item.id === 'equipment-2014-tp-ill-true-name' && props.draft) {
+    const eligible = props.draft.ruleset === '5e-2014' && props.draft.enabledSourceIds.includes('tp-illrigger-index')
+      && getClassLevel(props.draft, 'class-2014-illrigger') >= 1
+    lines.push(eligible ? '符合邪狱使同调条件，真名仪式需手动处理。' : '当前角色不符合邪狱使同调条件，可持有但不能同调。')
+  }
   if (item.attunement === 'conditional') lines.push(`特殊同调：${item.attunementCondition ?? '条件见物品说明'}`)
   lines.push(item.equippable ? '可装备' : '不可装备')
   return lines

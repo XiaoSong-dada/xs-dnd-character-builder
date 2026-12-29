@@ -113,7 +113,13 @@ const seeds: readonly SubclassSeed[] = [
     summary: '隐于卢亚纳哈辉光之下、以审讯技艺守护城垣安宁的游侠密会。他们在疫病征兆显露之前就找出并审问受害者，并把折磨之术带上战场。密会成员以酷刑工具配合魔法驱动的技法无情瓦解敌人，深知落在敌手的命运同样如此。',
     features: [
       { slug: 'tools-of-the-trade', name: '行当用具', englishName: 'Tools of the Trade', level: 3, kind: 'passive', summary: '3级起获得酷刑工具与洞悉技能的熟练，并在两者的检定上具有专精。', description: '3级起你学会审讯与使用刑讯工具：你获得酷刑工具与洞悉技能的熟练，并且在这两者的检定上具有专精（加入双倍熟练加值）。酷刑工具是一套以最大限度制造疼痛的小工具挎包（售价20金币、负重10磅）：对其具有熟练者持续使用1小时可令被束缚的目标获得一级力竭，此后你对目标进行的魅力（威吓）检定获得两倍熟练加值的加值。' },
-      { slug: 'torturer-techniques', name: '酷刑技法', englishName: 'Torturer Techniques', level: 3, kind: 'resource', summary: '3级起习得六种魔法驱动的技法，每种每长休可用两次，并能以法术位赋能强化。', description: '3级起习得六种技法（梳毛、剜目、挑筋、神经剥离、割喉、击破鼓膜）。以近战武器或徒手打击命中且手持酷刑工具时，可作为攻击的一部分使用一种技法，每次攻击限一种。每技法两次，长休恢复，也可耗一次宿敌次数（无需动作）恢复一次。还能耗法术位赋能（无需动作），追加感知调整值伤害且目标豁免减1d4至5d4；豁免DC＝8＋感知＋熟练。' },
+      { slug: 'torturer-techniques', name: '酷刑技法', englishName: 'Torturer Techniques', level: 3, kind: 'resource', summary: '3级起习得六种魔法驱动的技法，每种每长休可用两次，并能以法术位赋能强化。', description: '3级起习得六种技法（梳毛、剜目、挑筋、神经剥离、割喉、击破鼓膜）。以近战武器或徒手打击命中且手持酷刑工具或空手且工具在手边时，可作为攻击的一部分使用一种技法，每次攻击限一种，每种每回合限一次。每技法两次，长休恢复，也可耗一次宿敌次数（无需动作）恢复一次。还能耗法术位赋能（无需动作），追加环阶乘感知调整值的伤害，目标豁免减相应环阶数量的d4；游侠3/5/9/13/17级分别解锁1/2/3/4/5环赋能，消耗一次宿敌次数可代替一环。豁免DC＝8＋感知＋熟练；条件及赋能由玩家结算。' },
+      { slug: 'torturer-techniques-combing', name: '酷刑技法：梳毛', englishName: 'Torturer Technique: Combing', level: 3, kind: 'action', summary: '命中额外1d10挥砍；7级起连续命中可触发持续暗蚀伤害。', description: '此技法有两次独立使用次数，长休恢复。7级起连续两轮以该技法造成伤害，目标体质豁免失败时获得1分钟持续暗蚀伤害效果，每回合开始受感知调整值及适用的赋能伤害，每回合结束可以重试豁免。命中、等级增强、赋能和目标状态均由玩家结算。' },
+      { slug: 'torturer-techniques-enucleation', name: '酷刑技法：剜目', englishName: 'Torturer Technique: Enucleation', level: 3, kind: 'action', summary: '命中额外1d6武器同类伤害；体质豁免失败限制目标视觉。', description: '此技法有两次独立使用次数，长休恢复。体质豁免失败时目标察觉检定有劣势，且无法看清60尺外事物，持续至多1分钟；多于两眼的生物有豁免优势。11级连续两轮豁免失败使目盲持续时间翻倍。所有命中、豁免及状态由玩家结算。' },
+      { slug: 'torturer-techniques-hamstringing', name: '酷刑技法：挑筋', englishName: 'Torturer Technique: Hamstringing', level: 3, kind: 'action', summary: '命中额外1d6挥砍；体质豁免失败速度归零，7级可延长持续。', description: '此技法有两次独立使用次数，长休恢复。体质豁免失败时目标速度降至0，至你的下一回合开始；7级起连续两轮失败可延长到1分钟，目标每回合结束能重试豁免。命中、豁免、赋能和移动限制均由玩家结算。' },
+      { slug: 'torturer-techniques-nerve-scraping', name: '酷刑技法：神经剥离', englishName: 'Torturer Technique: Nerve Scraping', level: 3, kind: 'action', summary: '命中额外1d4心灵；体质豁免失败扰乱目标选择攻击对象。', description: '此技法有两次独立使用次数，长休恢复。体质豁免失败使目标在下次行动时随机选定攻击对象；11级起连续两轮失败会使其攻击及豁免检定额外减1d4，至多1分钟，可在回合结束重试豁免。攻击对象及持续效果由玩家结算。' },
+      { slug: 'torturer-techniques-throat-chop', name: '酷刑技法：割喉', englishName: 'Torturer Technique: Throat Chop', level: 3, kind: 'action', summary: '命中额外1d8暗蚀并限制言语；11级连续命中可触发震慑。', description: '此技法有两次独立使用次数，长休恢复。目标在你的下一回合开始前无法说话或施展需要言语成分的法术；11级起连续两轮命中同一目标可迫使其体质豁免，失败则震慑至你的下一回合结束。命中、豁免和赋能由玩家结算。' },
+      { slug: 'torturer-techniques-tympanic-rupture', name: '酷刑技法：击破鼓膜', englishName: 'Torturer Technique: Tympanic Rupture', level: 3, kind: 'action', summary: '命中额外1d8钝击；体质豁免失败耳聋，7级可限制反应。', description: '此技法有两次独立使用次数，长休恢复。体质豁免失败时目标耳聋至多1分钟，每回合结束可重试豁免；7级起连续两轮失败时，在该效果期间不能采取反应。命中、目标豁免及状态均由玩家结算。' },
       { slug: 'depraved-mind', name: '堕落之心', englishName: 'Depraved Mind', level: 7, kind: 'passive', summary: '7级起免疫恐慌并有心灵伤害抗性；读心或强行心灵感应者须感知豁免，否则受伤。', description: '7级起你已见识过世间最极端的堕落，且亲手造就了其中大多数：你免疫恐慌状态，并获得心灵伤害抗性。此外，若有生物试图读取你的思想或违背你的意愿与你心灵感应，它须先进行一次对抗你技法豁免DC的感知豁免；失败时它将目睹你内心的恐怖景象，受到等于你等级的心灵伤害且无法与你沟通；成功则它可以这种方式与你互动1分钟，期间无需重豁免。' },
       { slug: 'veil-of-pain', name: '苦痛面纱', englishName: 'Veil of Pain', level: 11, kind: 'resource', summary: '11级起以技法造成伤害时可迫使目标感知豁免，失败则1分钟内视你为隐形。', description: '11级起，当你以酷刑技法对生物造成伤害时，可无需动作地尝试用痛苦动摇其心智：目标必须成功通过一次对抗你技法豁免DC的感知豁免，否则它的大脑拒绝承认剧痛，只把你视作一闪而过的幻觉剪影，你对该目标而言具有隐形状态，持续1分钟；目标每回合结束时可以重豁免，成功则终止该效应。次数等于你的感知调整值（至少1次），长休后全部恢复。' },
       { slug: 'mental-agony', name: '精神创痛', englishName: 'Mental Agony', level: 15, kind: 'reaction', summary: '15级起以反应令60尺内曾在你技法豁免中失败的生物的心智豁免减去1d10。', description: '15级起你深谙如何在肉体与精神上给予猎物双重痛苦：当一个位于你60尺内、且自你上个回合开始以来曾在你的一项酷刑技法豁免中失败的生物进行智力、感知或魅力豁免检定时，你可以用反应亮出刀片、露出微笑或做出诸如此类的惊悚举动，使该次豁免检定减去1d10。对恐慌状态免疫的生物对此效果免疫。' },
@@ -153,6 +159,54 @@ const seeds: readonly SubclassSeed[] = [
   },
 ]
 
+const preparedSpells: Readonly<Record<string, SubclassRule['alwaysPreparedSpellIdsByLevel']>> = {
+  'eldritch-hunt': {
+    3: ['spell-2024-faerie-fire', 'spell-2024-tp-steinhardt-spectral-slash'],
+    5: ['spell-2024-hold-person', 'spell-2024-moonbeam'],
+    9: ['spell-2024-tp-steinhardt-displacing-maw', 'spell-2024-tp-steinhardt-spectral-fury'],
+    13: ['spell-2024-evard-s-black-tentacles', 'spell-2024-tp-steinhardt-maiden-of-bones'],
+    17: ['spell-2024-contact-other-plane', 'spell-2024-hold-monster'],
+  },
+  'symbiosis': {
+    3: ['spell-2024-shillelagh', 'spell-2024-tp-steinhardt-fractured-shell', 'spell-2024-tp-steinhardt-phalangeal-shot', 'spell-2024-tp-steinhardt-arm-cannon', 'spell-2024-tp-steinhardt-calcified-memories'],
+    5: ['spell-2024-tp-steinhardt-displacing-maw', 'spell-2024-tp-steinhardt-osseous-impalement'],
+    7: ['spell-2024-tp-steinhardt-dread-scarecrow', 'spell-2024-tp-steinhardt-maiden-of-bones'],
+    9: ['spell-2024-tp-steinhardt-forest-of-dread', 'spell-2024-tree-stride'],
+  },
+}
+
+const torturerTechnique: Partial<SubclassFeature> = {
+  resource: { maxByLevel: [2], recovery: 'long-rest', note: '宿敌次数可补回一次；命中、赋能、豁免及每回合限制手动结算。' },
+}
+
+const featureRules: Readonly<Record<string, Partial<SubclassFeature>>> = {
+  'sanctified-champion': { armorTraining: ['medium'], weaponTraining: { categories: ['martial'] } },
+  'torturer-techniques-combing': torturerTechnique,
+  'torturer-techniques-enucleation': torturerTechnique,
+  'torturer-techniques-hamstringing': torturerTechnique,
+  'torturer-techniques-nerve-scraping': torturerTechnique,
+  'torturer-techniques-throat-chop': torturerTechnique,
+  'torturer-techniques-tympanic-rupture': torturerTechnique,
+  'brittle-bone-armor': { resource: { recovery: 'long-rest', maxByLevel: [1], note: '须未着甲且未持盾；可消耗二环及以上法术位重置（手动）' } },
+  'final-judgement': {
+    grantedSpells: [{ spellId: 'spell-2024-spirit-guardians', alwaysPrepared: false, ability: 'wis', freeCastings: 1, recovery: 'long-rest' }],
+  },
+  'perfect-hunter': { resource: { recovery: 'long-rest', maxByLevel: Array(20).fill(1) } },
+  'blood-strike': { resource: { recovery: 'short-rest', maxFromAbility: { ability: 'con', minimum: 1, offset: 1 } } },
+  'bone-puppetry': { resource: { recovery: 'long-rest', maxFromAbility: { ability: 'int', minimum: 1 } } },
+  'anatomical-expert': { fixedSkillProficiencies: ['skill-medicine'] },
+  'veil-of-pain': { resource: { recovery: 'long-rest', maxFromAbility: { ability: 'wis', minimum: 1 } } },
+  'divine-blessings': { resource: { recovery: 'short-rest', maxFromAbility: { ability: 'wis', minimum: 0, offset: 1 }, unit: '点' } },
+  'saintly-revelations': {
+    requiresChoice: true,
+    candidateKind: 'spell-pool',
+    minSelections: 2,
+    maxSelections: 2,
+    spellPool: { level: 0, classIds: ['class-2024-cleric'] },
+    spellGrant: { alwaysPrepared: true, ability: 'wis' },
+  },
+}
+
 export const steinhardtSubclasses2024: readonly SubclassRule[] = seeds.map((seed) => {
   const id = `subclass-2024-tp-sh-${seed.classSlug}-${seed.slug}`
   const features: readonly SubclassFeature[] = seed.features.map((feature) => ({
@@ -164,6 +218,7 @@ export const steinhardtSubclasses2024: readonly SubclassRule[] = seeds.map((seed
     summary: feature.summary,
     description: feature.description,
     kind: feature.kind,
+    ...featureRules[feature.slug],
     status: 'selectable',
     sourceIds: STEINHARDT,
   }))
@@ -174,6 +229,7 @@ export const steinhardtSubclasses2024: readonly SubclassRule[] = seeds.map((seed
     name: seed.name,
     englishName: seed.englishName,
     selectionLevel: 3,
+    alwaysPreparedSpellIdsByLevel: preparedSpells[seed.slug],
     summary: seed.summary,
     status: 'selectable',
     availability: 'player',

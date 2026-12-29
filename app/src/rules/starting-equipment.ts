@@ -1,6 +1,8 @@
 import { rulesRepository } from '@/rules/repository'
 import { addCurrency } from '@/rules/currency'
 import { getRulesRepository } from '@/rules/repositories'
+import { listCharacterFeatures } from '@/rules/multiclass-features'
+import { isSourceEnabled } from '@/rules/source-books'
 import type {
   CharacterDraft,
   CurrencyWallet,
@@ -32,12 +34,29 @@ function groupComplete(groups: readonly import('@/types/rules').StartingEquipmen
   })
 }
 
-export function isStartingEquipmentComplete(draft: Pick<CharacterDraft, 'classId' | 'startingEquipmentSelections'> & Partial<Pick<CharacterDraft, 'ruleset' | 'backgroundId' | 'backgroundVariantId'>>, repository: RulesRepository = draft.ruleset ? getRulesRepository(draft.ruleset) : rulesRepository): boolean {
+export function startingGoldAlternative(profile: import('@/types/rules').ClassStartingEquipmentRule | undefined, selections: readonly StartingEquipmentSelection[]) {
+  if (!profile || !['class-2014-illrigger', 'class-2014-blood-hunter'].includes(profile.classId)) return undefined
+  const first = profile.groups[0]
+  const picked = selections.find(s => s.groupId === first?.id)
+  return first?.options.find(o => o.id === picked?.optionId && o.currency?.gp && !picked.pickedItemIds.length)
+}
+
+export function pugilistGamingItem(draft: Partial<Pick<CharacterDraft, 'selections'>>): string | undefined {
+  const selected = draft.selections?.find(s => s.checkpointId === 'class-2024-pugilist-gaming-1' && !s.invalidatedAt)
+  const index = selected?.optionIds.length === 1 ? /^class-2024-pugilist-game-([0-3])$/.exec(selected.optionIds[0] ?? '')?.[1] : undefined
+  return index === undefined ? undefined : ['equipment-2024-dice', 'equipment-2024-dragonchess', 'equipment-2024-playing-cards', 'equipment-2024-three-dragon-ante'][Number(index)]
+}
+
+export function isStartingEquipmentComplete(draft: Pick<CharacterDraft, 'classId' | 'startingEquipmentSelections'> & Partial<Pick<CharacterDraft, 'ruleset' | 'backgroundId' | 'backgroundVariantId' | 'selections'>>, repository: RulesRepository = draft.ruleset ? getRulesRepository(draft.ruleset) : rulesRepository): boolean {
   const profile = draft.classId ? repository.getClassStartingEquipment(draft.classId) : undefined
   if (!profile) return false
+  if (draft.classId === 'class-2024-pugilist') {
+    const equipment = draft.startingEquipmentSelections.find(s => s.groupId === 'pugilist-2024-starting')
+    if (equipment?.optionId === 'pugilist-2024-a' && equipment.pickedItemIds[0] !== pugilistGamingItem(draft)) return false
+  }
   const backgroundId = draft.backgroundVariantId ?? draft.backgroundId
   const background = backgroundId ? repository.getBackgroundStartingEquipment(backgroundId) : undefined
-  return groupComplete(profile.groups, draft.startingEquipmentSelections, repository)
+  return (Boolean(startingGoldAlternative(profile, draft.startingEquipmentSelections)) || groupComplete(profile.groups, draft.startingEquipmentSelections, repository))
     && (!background?.groups || groupComplete(background.groups, draft.startingEquipmentSelections, repository))
 }
 
@@ -105,18 +124,22 @@ function applyRecommendedEquipment(entries: readonly InventoryEntry[], repositor
 }
 
 export function buildStartingEquipmentState(
-  draft: Pick<CharacterDraft, 'classId' | 'backgroundId' | 'backgroundVariantId' | 'startingEquipmentSelections' | 'inventory'> & Partial<Pick<CharacterDraft, 'ruleset'>>,
+  draft: Pick<CharacterDraft, 'classId' | 'backgroundId' | 'backgroundVariantId' | 'startingEquipmentSelections' | 'inventory'> & Partial<Pick<CharacterDraft, 'ruleset' | 'selections' | 'subclassId' | 'multiclass' | 'enabledSourceIds' | 'targetLevel'>>,
   autoEquip = true, repository: RulesRepository = draft.ruleset ? getRulesRepository(draft.ruleset) : rulesRepository,
 ): { inventory: readonly InventoryEntry[]; currency: CurrencyWallet } {
   const classProfile = draft.classId ? repository.getClassStartingEquipment(draft.classId) : undefined
-  const classGrants: EquipmentGrant[] = [...(classProfile?.fixedGrants ?? [])]
+  const goldAlternative = startingGoldAlternative(classProfile, draft.startingEquipmentSelections)
+  const classGrants: EquipmentGrant[] = goldAlternative ? [] : [...(classProfile?.fixedGrants ?? [])]
   let currency = EMPTY_CURRENCY
 
-  for (const group of classProfile?.groups ?? []) {
+  if (goldAlternative) currency = addCurrency(currency, goldAlternative.currency ?? {})
+  for (const group of goldAlternative ? [] : classProfile?.groups ?? []) {
     const selection = draft.startingEquipmentSelections.find((item) => item.groupId === group.id)
     const selectedOption = group.options.find((item) => item.id === selection?.optionId)
     if (selection && selectedOption) {
-      classGrants.push(...optionGrants(selectedOption, selection, repository))
+      const gaming = selectedOption.id === 'pugilist-2024-a' ? pugilistGamingItem(draft) : undefined
+      const active = selectedOption.id === 'pugilist-2024-a' ? { ...selection, pickedItemIds: gaming ? [gaming] : [] } : selection
+      classGrants.push(...optionGrants(selectedOption, active, repository))
       currency = addCurrency(currency, selectedOption.currency ?? {})
     }
   }
@@ -127,6 +150,7 @@ export function buildStartingEquipmentState(
     : undefined
   const backgroundGrants: EquipmentGrant[] = [...(backgroundProfile?.grants ?? [])]
   if (backgroundProfile?.gp) currency = addCurrency(currency, { gp: backgroundProfile.gp })
+  if (backgroundProfile?.sp) currency = addCurrency(currency, { sp: backgroundProfile.sp })
   for (const group of backgroundProfile?.groups ?? []) {
     const selection = draft.startingEquipmentSelections.find((item) => item.groupId === group.id)
     const selectedOption = group.options.find((item) => item.id === selection?.optionId)
@@ -135,8 +159,14 @@ export function buildStartingEquipmentState(
       currency = addCurrency(currency, selectedOption.currency ?? {})
     }
   }
+  const communityAlmanac = repository.ruleset === '5e-2024' && draft.ruleset === '5e-2024'
+    ? listCharacterFeatures({ ...draft, ruleset: draft.ruleset, enabledSourceIds: draft.enabledSourceIds ?? [] }, repository)
+      .find(feature => feature.id === 'tp-cm-cleric-harvest-community-almanac'
+        && isSourceEnabled(feature.sourceIds, draft.enabledSourceIds ?? [], repository))
+    : undefined
   const generated = [
     ...(draft.classId ? buildEntries('class', draft.classId, classGrants, draft.inventory, repository) : []),
+    ...(communityAlmanac ? buildEntries('class', communityAlmanac.id, [{ itemId: 'equipment-2024-herbalism-kit', quantity: 1 }], draft.inventory, repository) : []),
     ...(backgroundSourceId && backgroundProfile
       ? buildEntries('background', backgroundSourceId, backgroundGrants, draft.inventory, repository)
       : []),

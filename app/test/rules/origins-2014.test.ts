@@ -40,7 +40,7 @@ describe('2014 origins', () => {
     // 种族数量随第三方补录批次增长（G3-I1 起含胧忆岛／谦卑林），按「核心 35 主族 / 37 亚种齐备」+ 下界断言。
     const baseRaces = rulesRepository.races.filter((item) => !item.parentRaceId)
     const subraces = rulesRepository.races.filter((item) => item.parentRaceId)
-    const newExpansionIds = new Set(officialExpansionRaces2014.map((item) => item.id))
+    const newExpansionIds = new Set([...officialExpansionRaces2014.map((item) => item.id), 'race-2014-dankwood-goblin'])
     const coreRaceIds = baseRaces.filter((item) => !item.id.startsWith('race-2014-tp-') && !item.id.startsWith('race-2014-motm-') && !newExpansionIds.has(item.id))
     expect(coreRaceIds).toHaveLength(35)
     expect(subraces.filter((item) => !item.id.startsWith('race-2014-tp-') && !newExpansionIds.has(item.id))).toHaveLength(37)

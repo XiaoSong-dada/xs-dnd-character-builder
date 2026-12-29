@@ -12,6 +12,8 @@ import { artificerInfusions2014, getArtificerInfusedItemLimit } from '@/rules/da
 import {
   buildStartingEquipmentState,
   getAllowedPickItems,
+  pugilistGamingItem,
+  startingGoldAlternative,
   isStartingEquipmentComplete,
   updateEquippedQuantity,
 } from '@/rules/starting-equipment'
@@ -43,6 +45,7 @@ const backgroundProfile = computed(() =>
   props.draft.backgroundVariantId || props.draft.backgroundId
     ? rulesRepository.value.getBackgroundStartingEquipment(props.draft.backgroundVariantId ?? props.draft.backgroundId!)
     : undefined)
+const goldAlternative = computed(() => startingGoldAlternative(classProfile.value, props.draft.startingEquipmentSelections))
 const complete = computed(() => isStartingEquipmentComplete(props.draft))
 const backgroundEntries = computed(() => props.draft.inventory.filter((entry) => entry.sourceKind === 'background'))
 const knownInfusionIds = computed(() => props.draft.selections
@@ -86,7 +89,8 @@ function emitSelections(selections: readonly StartingEquipmentSelection[]): void
 }
 
 function selectOption(groupId: string, optionId: string): void {
-  const next: StartingEquipmentSelection = { groupId, optionId, pickedItemIds: [] }
+  const gaming = optionId === 'pugilist-2024-a' ? pugilistGamingItem(props.draft) : undefined
+  const next: StartingEquipmentSelection = { groupId, optionId, pickedItemIds: gaming ? [gaming] : [] }
   emitSelections([
     ...props.draft.startingEquipmentSelections.filter((selection) => selection.groupId !== groupId),
     next,
@@ -154,7 +158,7 @@ function sourceLabel(entry: InventoryEntry): string {
         本角色的起始装备来自起始职业「{{ rulesRepository.getClass(draft.classId ?? '')?.name ?? '' }}」。兼职不会获得其他职业的起始装备（规则：只能获得首次选择职业时的起始装备）。
       </p>
 
-      <div v-if="classProfile?.fixedGrants.length" class="equipment-step__fixed">
+      <div v-if="!goldAlternative && classProfile?.fixedGrants.length" class="equipment-step__fixed">
         <strong>必得物品</strong>
         <p>
           <span v-for="grant in classProfile.fixedGrants" :key="grant.itemId">
@@ -163,7 +167,7 @@ function sourceLabel(entry: InventoryEntry): string {
         </p>
       </div>
 
-      <article v-for="(group, groupIndex) in classProfile?.groups ?? []" :key="group.id" class="equipment-step__group">
+      <article v-for="(group, groupIndex) in (goldAlternative ? classProfile?.groups.slice(0, 1) : classProfile?.groups) ?? []" :key="group.id" class="equipment-step__group">
         <h3><span>{{ groupIndex + 1 }}</span>{{ group.title }}</h3>
         <ListShell>
           <ExpandableOptionCard
@@ -185,8 +189,11 @@ function sourceLabel(entry: InventoryEntry): string {
           </ExpandableOptionCard>
         </ListShell>
 
+        <p v-if="selectionFor(group.id)?.optionId === 'pugilist-2024-a'">
+          {{ !pugilistGamingItem(draft) ? '请先在职业成长中选择赌具熟练。' : selectionFor(group.id)?.pickedItemIds[0] !== pugilistGamingItem(draft) ? '赌具熟练已变更，请重新选择装备方案 A。' : '配发已熟练的赌具。' }}
+        </p>
         <div
-          v-if="group.options.find((option) => option.id === selectionFor(group.id)?.optionId)?.pick"
+          v-else-if="group.options.find((option) => option.id === selectionFor(group.id)?.optionId)?.pick"
           class="equipment-step__picker"
         >
           <ListShell
@@ -262,7 +269,7 @@ function sourceLabel(entry: InventoryEntry): string {
           <p>{{ backgroundProfile?.groups?.length ? '背景起始装备' : '背景固定装备' }}</p>
           <h2>{{ rulesRepository.getBackground(draft.backgroundId ?? '')?.name ?? '尚未选择背景' }}</h2>
         </div>
-        <UiBadge v-if="backgroundProfile" :tone="complete ? 'success' : 'warning'">{{ backgroundProfile.groups?.length ? '二选一' : '自动加入' }}</UiBadge>
+        <UiBadge v-if="backgroundProfile" :tone="complete ? 'success' : 'warning'">{{ backgroundProfile.groups?.length ? draft.ruleset === '5e-2024' ? '二选一' : '选择装备' : '自动加入' }}</UiBadge>
       </header>
       <article v-for="group in backgroundProfile?.groups ?? []" :key="group.id" class="equipment-step__group">
         <h3>{{ group.title }}</h3>
@@ -291,7 +298,7 @@ function sourceLabel(entry: InventoryEntry): string {
           <strong>×{{ entry.quantity }}</strong>
         </li>
       </ul>
-      <p v-if="backgroundProfile" class="equipment-step__coins">起始金币 <strong>{{ draft.currency.gp }} GP</strong></p>
+      <p v-if="backgroundProfile" class="equipment-step__coins">起始金币 <strong>{{ draft.currency.gp }} GP<template v-if="draft.currency.sp"> · {{ draft.currency.sp }} SP</template></strong></p>
     </section>
 
     <section class="equipment-step__section">

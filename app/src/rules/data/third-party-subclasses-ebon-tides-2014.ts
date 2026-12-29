@@ -1,8 +1,8 @@
-import type { SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types/rules'
+import type { RuleOption, SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types/rules'
 
 /**
  * G3-I2：《黯潮之书》第三方子职（2014 口径，10 条）。
- * 仅登记选择与展示所需元数据与原创中文摘要，效果不进入自动计算；
+ * 固定授予与独立计数按核验数据结算，条件效果与临时选择手动处理；
  * 来源 `tp-ebon-tides-index` 为第三方合作内容，默认关闭、需 DM 同意。
  *
  * 命名与收录口径：
@@ -614,6 +614,49 @@ const seeds: readonly SubclassSeed[] = [
   },
 ]
 
+/** §5435：长休仪式后只保留本次选定的暗影效果，临时环境和战斗条件由玩家结算。 */
+export const ebonTidesShadowBindOptions2014: readonly RuleOption[] = [
+  { id: 'tp-ebt-rogue-shadowbound-shadow-bind-step', name: '阴影传送',
+    description: '长休期间在非魔法黑暗中冥想至少1小时后选定；持续24小时或再次举行仪式前。身处微光或黑暗时，移动中可传送至多速度一半到可见的同样光照条件的空位，随后敏捷（隐匿）检定有优势直至本回合结束。',
+    status: 'selectable', sourceIds: EBON_TIDES },
+  { id: 'tp-ebt-rogue-shadowbound-shadow-bind-cover', name: '临时半身掩护',
+    description: '长休期间在非魔法黑暗中冥想至少1小时后选定；持续24小时或再次举行仪式前。身处微光或黑暗并移动至少速度一半时，获得半身掩护（AC及敏捷豁免+2）直至下回合开始，手动结算。',
+    status: 'selectable', sourceIds: EBON_TIDES },
+  { id: 'tp-ebt-rogue-shadowbound-shadow-bind-cold', name: '武器寒冷伤害',
+    description: '长休期间在非魔法黑暗中冥想至少1小时后选定；持续24小时或再次举行仪式前。近战或远程武器攻击命中时，每个自己的回合一次，可额外造成等于熟练加值的寒冷伤害。',
+    status: 'selectable', sourceIds: EBON_TIDES },
+]
+
+// §5429—5430、5432—5439。相同的特性键按父职业与子职区分，避免跨条目授予。
+const short = { resource: { recovery: 'short-rest', maxByLevel: Array(20).fill(1) } } as const
+const wis = { resource: { recovery: 'long-rest', maxFromAbility: { ability: 'wis', minimum: 1 } } } as const
+const effects: Readonly<Record<string, Partial<SubclassFeature>>> = {
+  'bard/shadow/night-music': short,
+  'druid/shadow/dark-servant': wis,
+  'druid/shadow/darkness-falls': short,
+  'monk/oracle/wise-words': { fixedSkillProficiencies: ['skill-performance', 'skill-persuasion'] },
+  'monk/oracle/blessed-chosen': { resource: { recovery: 'long-rest', maxByLevel: Array(20).fill(1) } },
+  'rogue/shadowbound/shadow-bind': { requiresChoice: true, optionalChoice: true, minSelections: 0, maxSelections: 1, optionIds: ebonTidesShadowBindOptions2014.map(option => option.id) },
+  'rogue/shadowbound/black-magic': { grantedSpells: [{ spellId: 'spell-2014-darkness', freeCastings: 3, recovery: 'long-rest', alwaysPrepared: false }] },
+  'rogue/shadowbound/shadow-grasp': short,
+  'cleric/secrecy/blessed-chosen': wis,
+  'cleric/secrecy/bonus-proficiencies': { fixedSkillProficiencies: ['skill-persuasion'], weaponTraining: { categories: ['martial'] } },
+  'cleric/secrecy/fighting-pit': wis,
+  'cleric/secrecy/duty-over-death': short,
+  'cleric/shadow/cover-of-night': { fixedSkillProficiencies: ['skill-stealth'] },
+  'cleric/shadow/fade-to-black': { resource: { recovery: 'long-rest', usesProficiencyBonus: true, maxByLevel: Array.from({ length: 20 }, (_, i) => 2 + Math.floor(i / 4)) } },
+  'barbarian/shade-devourer/consume-darkness': short,
+  'warlock/sorrow/sickening-revenge': short,
+  'warlock/sorrow/touch-of-sorrow': short,
+}
+const spells = (list: string) => list.split(' ').map(id => 'spell-2014-' + id)
+const higherShadow = { 5: spells('blink fear'), 7: spells('evard-s-black-tentacles greater-invisibility'), 9: spells('cone-of-cold dream') }
+const prepared: Readonly<Record<string, NonNullable<SubclassRule['alwaysPreparedSpellIdsByLevel']>>> = {
+  'druid/shadow': { 2: spells('bane false-life'), 3: spells('darkness darkvision'), ...higherShadow },
+  'cleric/shadow': { 1: spells('bane false-life'), 3: spells('blindness-deafness darkness'), ...higherShadow },
+  'cleric/secrecy': { 1: spells('command hunter-s-mark'), 3: spells('calm-emotions warding-bond'), 5: spells('beacon-of-hope spirit-guardians'), 7: spells('death-ward guardian-of-faith'), 9: spells('hallow rary-s-telepathic-bond') },
+}
+
 export const ebonTidesSubclasses2014: readonly SubclassRule[] = seeds.map((seed) => {
   const id = `subclass-2014-tp-ebt-${seed.classSlug}-${seed.slug}`
   const features: readonly SubclassFeature[] = seed.features.map((feature) => ({
@@ -625,6 +668,7 @@ export const ebonTidesSubclasses2014: readonly SubclassRule[] = seeds.map((seed)
     summary: feature.summary,
     description: feature.description,
     kind: feature.kind,
+    ...effects[seed.classSlug + '/' + seed.slug + '/' + feature.slug],
     status: 'selectable',
     sourceIds: EBON_TIDES,
   }))
@@ -640,5 +684,7 @@ export const ebonTidesSubclasses2014: readonly SubclassRule[] = seeds.map((seed)
     availability: 'player',
     sourceIds: EBON_TIDES,
     features,
+    alwaysPreparedSpellIdsByLevel: prepared[seed.classSlug + '/' + seed.slug],
+    spellbookSpellIds: seed.slug === 'sorrow' ? spells('detect-poison-and-disease inflict-wounds ray-of-enfeeblement silence stinking-cloud vampiric-touch greater-invisibility phantasmal-killer cloudkill contagion') : undefined,
   }
 })

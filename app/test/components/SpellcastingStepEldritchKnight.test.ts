@@ -75,9 +75,15 @@ describe('奥法骑士法术步骤（子职级施法）', () => {
   })
 
   it('诡术师同样获得子职级施法配置', () => {
-    const draft = ekDraft(3, 'subclass-2014-rogue-arcane-trickster')
+    const draft = { ...ekDraft(3, 'subclass-2014-rogue-arcane-trickster'), classId: 'class-2014-rogue' }
     const wrapper = mount(SpellcastingStep, { props: { draft } })
     expect(wrapper.text()).toContain('智力施法')
     expect(rulesRepository.getSpellcastingConfig(draft)?.mode).toBe('known')
+  })
+
+  it('错误保留的诡术师子职不为战士授予施法', () => {
+    const draft = ekDraft(3, 'subclass-2014-rogue-arcane-trickster')
+    const wrapper = mount(SpellcastingStep, { props: { draft } })
+    expect(wrapper.text()).toContain('当前职业无需配置法术')
   })
 })

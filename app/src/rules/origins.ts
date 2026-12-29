@@ -1,7 +1,8 @@
+import { guideChoice, guideResource, validGuideTiers } from '@/rules/data/grim-hollow-heritages-2014'
 import { ABILITY_LABELS } from '@/rules/data/ability-labels'
 import { SKILL_IDS } from '@/rules/data/skill-ids'
 import { getFeatPool } from '@/rules/feats'
-import { getRequiredLanguageCount } from '@/rules/languages'
+import { getLanguageSelectionIssue, getRequiredLanguageCount } from '@/rules/languages'
 import { isSourceEnabled } from '@/rules/source-books'
 import { getActiveLineageRecord, getSpeciesLegacyBenefits } from '@/rules/species-legacy'
 import type { AbilityKey, AbilityScores, CharacterDraft, DerivedCharacter } from '@/types/character'
@@ -34,9 +35,19 @@ export function getDraftSpeciesRules(draft: Pick<CharacterDraft, 'raceId' | 'sub
 
 /** 物种无条件派生：每级最大生命值加成（矮人坚韧等）。 */
 export function getSpeciesHitPointBonus(draft: CharacterDraft, repository: RulesRepository): number {
-  if (draft.ruleset !== '5e-2024') return 0
+  if (draft.ruleset !== '5e-2024') return getSpeciesEffectOptions(draft, repository).reduce((sum, o) => sum + (o.hitPointsPerLevel ?? 0) * draft.targetLevel, 0)
   return getDraftSpeciesRules(draft, repository)
     .reduce((sum, race) => sum + (race.hitPointBonusPerLevel ?? 0) * draft.targetLevel, 0)
+}
+
+/** 兼容早期背景工具选项 ID 与装备库 ID。 */
+export function getBackgroundToolNames(draft: CharacterDraft, repository: RulesRepository): string[] {
+  const bg = draft.backgroundId ? repository.getBackground(draft.backgroundId) : undefined
+  if (!bg || !isSourceEnabled(bg.sourceIds, draft.enabledSourceIds, repository)) return []
+  return draft.backgroundToolIds.flatMap(id => {
+    const name = repository.getOption(id)?.name ?? repository.getEquipment(id)?.name ?? repository.getEquipment(id.replace(/^tool-/, ''))?.name
+    return name ? [name] : []
+  })
 }
 
 /** 2024 背景属性分配收益（+2/+1 或各 +1）；非法或缺失时返回空。 */
@@ -148,11 +159,24 @@ export function getRawSpeciesToolChoices(draft: Pick<CharacterDraft, 'raceToolCh
   return draft.raceToolChoices ?? (draft.raceToolChoice ? [draft.raceToolChoice] : [])
 }
 
+/** 只读取当前物种有效检查点，拒绝失效的历史记录和错误父项。 */
+export function getSpeciesEffectOptions(draft: SpeciesChoiceDraft, repository: RulesRepository) {
+  return getDraftSpeciesRules(draft, repository).flatMap((race) => (race.choices ?? []).flatMap((choice) =>
+    (getValidSpeciesChoice(draft, repository, choice.id) ?? []).flatMap((id) => {
+      const option = repository.getOption(id)
+      return option?.speciesEffect ? [{ ...option.speciesEffect, name: option.name, description: option.description, sourceName: race.name }] : []
+    })))
+}
+
 export function getSpeciesToolProficiencies(draft: CharacterDraft, repository: RulesRepository): readonly { readonly id: string; readonly name: string; readonly sourceName: string }[] {
   const choiceTools = getDraftSpeciesRules(draft, repository).flatMap((race) => (race.choices ?? []).filter((choice) => choice.grantsToolProficiency).flatMap((choice) => (getValidSpeciesChoice(draft, repository, choice.id) ?? []).flatMap((id) => {
     const tool = repository.getEquipment(id)
     return tool && isSourceEnabled(tool.sourceIds, draft.enabledSourceIds, repository) ? [{ id, name: tool.name, sourceName: race.name }] : []
   })))
+  for (const effect of getSpeciesEffectOptions(draft, repository)) {
+    const item = effect.toolId ? repository.getEquipment(effect.toolId) : undefined
+    if (item && isSourceEnabled(item.sourceIds, draft.enabledSourceIds, repository)) choiceTools.push({ id: item.id, name: item.name, sourceName: effect.sourceName })
+  }
   const owner = getDraftSpeciesRules(draft, repository).find((race) => race.toolProficiencyChoices)
   const ids = getRawSpeciesToolChoices(draft)
   const spec = owner?.toolProficiencyChoices
@@ -195,12 +219,23 @@ export function getEffectiveSpeciesFeatures(draft: CharacterDraft, repository: R
   for (const race of chain.filter((item) => !raceId || item.id === raceId)) for (const choice of race.choices ?? []) {
     const selected = getValidSpeciesChoice(draft, repository, choice.id)
     if (!selected) continue
+    if (race.id.startsWith('race-2014-tp-ghpg-') && choice.id.endsWith('-traits')) {
+      for (const id of selected) {
+        const option = repository.getOption(id)
+        if (option) features.push({ id: race.id + '-' + id, raceId: race.id, name: option.name, englishName: 'Heritage Trait',
+          level: 1, kind: 'choice', summary: option.description, description: option.description, resource: guideResource(id), status: 'selectable', sourceIds: race.sourceIds })
+      }
+      continue
+    }
     const summary = selected.map((id) => repository.getOption(id)?.name ?? repository.getSpell(id)?.name ?? repository.getEquipment(id)?.name ?? id).join('、')
     const resistance = selected.flatMap((id) => choice.grantsDamageResistance?.[id] ? [choice.grantsDamageResistance[id]] : [])
+    const details = selected.flatMap((id) => repository.getOption(id)?.description ?? []).join(' ')
     const selectedText = resistance.length ? `${resistance.join('、')}伤害抗性` : summary
-    features.push({ id: `${choice.id}-selected`, raceId: race.id, name: choice.title, englishName: 'Species Choice', level: choice.level, kind: 'choice', summary: selectedText, description: `${choice.description} 已选：${selectedText}`, status: 'implemented', sourceIds: race.sourceIds })
+    features.push({ id: `${choice.id}-selected`, raceId: race.id, name: choice.title, englishName: 'Species Choice', level: choice.level, kind: 'choice', summary: selectedText, description: `${choice.description} 已选：${selectedText} ${details}`, status: 'implemented', sourceIds: race.sourceIds })
   }
   return features.map((feature) => {
+    const dice = feature.damageByLevel?.slice().reverse().find((entry) => entry.level <= draft.targetLevel)?.dice
+    if (dice) feature = { ...feature, summary: feature.summary + ' 当前伤害' + dice, description: feature.description + ' 当前伤害' + dice }
     if (!derived) return feature
     const abilityOption = feature.saveDc?.abilityCheckpointId ? getValidSpeciesChoice(draft, repository, feature.saveDc.abilityCheckpointId)?.[0] : undefined
     const ability = feature.saveDc?.ability ?? (abilityOption?.startsWith('spell-ability-') ? abilityOption.slice(14) as AbilityKey : undefined)
@@ -213,10 +248,11 @@ export function getEffectiveSpeciesFeatures(draft: CharacterDraft, repository: R
   })
 }
 
-type SpeciesChoiceDraft = Pick<CharacterDraft, 'raceId' | 'subraceId' | 'targetLevel' | 'selections'> & { readonly enabledSourceIds?: readonly string[] }
+type SpeciesChoiceDraft = Pick<CharacterDraft, 'speciesSizeChoice' | 'raceId' | 'subraceId' | 'targetLevel' | 'selections'> & { readonly enabledSourceIds?: readonly string[]; readonly alignment?: string }
 
 export function getSpeciesChoiceCheckpoints(draft: SpeciesChoiceDraft, repository: RulesRepository): readonly ChoiceCheckpoint[] {
   return getDraftSpeciesRules(draft, repository).flatMap((race) => (race.choices ?? [])
+    .flatMap(choice => guideChoice(race, choice, draft) ?? [])
     .filter((choice) => choice.level <= draft.targetLevel)
     .filter((choice) => !choice.parentCheckpointId || getValidSpeciesChoice(draft, repository, choice.parentCheckpointId)?.includes(choice.parentOptionId ?? ''))
     .map((choice) => ({ ...choice, optionIds: speciesChoiceCandidates(choice, repository, draft.enabledSourceIds) })))
@@ -230,13 +266,21 @@ function speciesChoiceCandidates(choice: ChoiceCheckpoint, repository: RulesRepo
 export function getValidSpeciesChoice(draft: SpeciesChoiceDraft, repository: RulesRepository, checkpointId: string, visited = new Set<string>()): readonly string[] | undefined {
   if (visited.has(checkpointId)) return undefined
   visited.add(checkpointId)
-  const choice = getDraftSpeciesRules(draft, repository).flatMap((race) => race.choices ?? []).find((item) => item.id === checkpointId)
+  const race = getDraftSpeciesRules(draft, repository).find(r => r.choices?.some(c => c.id === checkpointId))
+  const original = race?.choices?.find(c => c.id === checkpointId)
+  const choice = race && original ? guideChoice(race, original, draft) : undefined
   if (!choice || choice.level > draft.targetLevel) return undefined
   if (choice.parentCheckpointId && !getValidSpeciesChoice(draft, repository, choice.parentCheckpointId, visited)?.includes(choice.parentOptionId ?? '')) return undefined
   const allRecords = draft.selections.filter((item) => item.checkpointId === checkpointId)
   const records = allRecords.filter((item) => !item.invalidatedAt)
-  if (records.length !== 1 && !(allRecords.length === 0 && choice.defaultOptionIds)) return undefined
-  const ids = records[0]?.optionIds ?? choice.defaultOptionIds ?? []
+  if (records.length !== 1 && !(allRecords.length === 0 && original?.defaultOptionIds)) return undefined
+  const ids = records[0]?.optionIds ?? original?.defaultOptionIds ?? []
+  if (!validGuideTiers(ids)) return undefined
+  const moralAlignment = ['善良', '邪恶'].find((value) => draft.alignment?.endsWith(value))
+  if (moralAlignment && ids.some((id) => {
+    const required = repository.getOption(id)?.speciesEffect?.alignment
+    return required && required !== moralAlignment
+  })) return undefined
   const candidates = speciesChoiceCandidates(choice, repository, draft.enabledSourceIds)
   return ids.length >= choice.minSelections && ids.length <= choice.maxSelections && new Set(ids).size === ids.length && ids.every((id) => candidates.includes(id)) ? ids : undefined
 }
@@ -307,16 +351,19 @@ export function getOriginStepBlockers(
     })
   }
   const requiredLanguages = getRequiredLanguageCount(draft, repository)
+  const missingLanguages = getDraftSpeciesRules(draft, repository).flatMap((item) => item.requiredLanguageSelections ?? []).filter((name) => !draft.languages.includes(name))
   if (
     requiredLanguages > 0
-    && (draft.languages.length !== requiredLanguages || new Set(draft.languages).size !== draft.languages.length)
+    && (missingLanguages.length || draft.languages.length !== requiredLanguages || new Set(draft.languages).size !== draft.languages.length)
   ) {
     blockers.push({
       id: 'background-languages',
       message: '语言选择尚未完成。',
-      resolution: `请选择${requiredLanguages}种不同的额外语言。`,
+      resolution: `请选择${requiredLanguages}种不同的额外语言。${missingLanguages.length ? "需包含" + missingLanguages.join("、") + "。" : ""}`,
     })
   }
+  const languageIssue = getLanguageSelectionIssue(draft, repository)
+  if (languageIssue) blockers.push(languageIssue)
   const allocationIssue = getBackgroundAllocationIssue(draft, repository)
   if (allocationIssue) {
     blockers.push({
@@ -333,6 +380,24 @@ export function getOriginStepBlockers(
       ? repository.getBackground(draft.backgroundId)
       : undefined
   const toolChoices = effectiveBackground?.toolChoices
+  const skillChoices = effectiveBackground?.skillChoices
+  if (skillChoices && (draft.backgroundSkillIds.length !== skillChoices.count
+    || new Set(draft.backgroundSkillIds).size !== skillChoices.count
+    || draft.backgroundSkillIds.some(id => !skillChoices.optionIds.includes(id)))) {
+    blockers.push({
+      id: 'background-skill-choice',
+      message: '背景技能选择尚未完成。',
+      resolution: `从当前背景的候选技能中选择 ${skillChoices.count} 项不同的技能。`,
+    })
+  }
+  const languages = effectiveBackground?.requiredLanguageOptions
+  if (languages?.length && requiredLanguages > 0 && !draft.languages.some(language => languages.includes(language))) {
+    blockers.push({
+      id: 'background-languages-restricted',
+      message: '所选语言未满足背景条件。',
+      resolution: `至少一门语言须从以下语言中选择：${languages.join('、')}。`,
+    })
+  }
   if (toolChoices && toolChoices.count > 0) {
     const fixedToolIds = new Set(effectiveBackground?.toolIds ?? [])
     const chosen = draft.backgroundToolIds.filter((id) => !fixedToolIds.has(id))

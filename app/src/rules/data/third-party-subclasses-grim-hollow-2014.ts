@@ -1,11 +1,12 @@
+import { pool } from '@/rules/data/partner-class-builder'
 import type { SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types/rules'
 
 /**
  * G3-I2：《鬼魅幽谷》(Grim Hollow) 玩家包第三方子职（2014 口径，6 条）。
- * 仅登记选择与展示所需元数据与原创中文摘要，效果不进入自动计算；
+ * 已登记明确的常备、熟练与可消耗资源，目标及环境条件按说明手动处理；
  * 来源 `tp-grim-hollow-index` 为第三方合作内容，默认关闭、需 DM 同意。
  *
- * 本书《玩家指南》的怪物猎人职业及其 4 个狩猎公会依附项目未支持职业，不在本模块登记。
+ * 本书《玩家指南》的怪物猎人职业及其 4 个狩猎公会属于2024规则，单独登记。
  */
 
 const GRIM_HOLLOW = ['tp-grim-hollow-index'] as const
@@ -134,6 +135,30 @@ const seeds: readonly SubclassSeed[] = [
   },
 ]
 
+const short = { resource: pool('short-rest', 1) }
+const long = { resource: pool('long-rest', 1) }
+const spells = (ids: string) => ids.split(' ').map(id => 'spell-2014-' + id)
+// §5342、5343、5345—5348。战技与厄运的逐次消耗由玩家按实际选项扣除。
+const wisdom = { resource: { recovery: 'long-rest' as const, maxFromAbility: { ability: 'wis' as const, minimum: 1 } } }
+const maneuvers = { resource: pool('long-rest', l => l * 2, '点') }
+const effects: Readonly<Record<string, Partial<SubclassFeature>>> = {
+  'requiem/dance-of-the-dead': short,
+  'zeal/apocalyptic-revelation': long,
+  'breaker/martial-maneuvers': maneuvers,
+  'doom-bringer/misfortunist': { resource: pool('short-rest', l => l >= 13 ? 5 : 3, '点') },
+  'doom-bringer/steal-luck': { resource: pool('short-rest', l => l >= 17 ? 3 : 1) },
+  'inquisition/bonus-proficiencies': { armorTraining: ['heavy'], weaponTraining: { categories: ['martial'] } },
+  'inquisition/witch-hunters-strike': wisdom,
+  'inquisition/rebuke-invoker': wisdom,
+  'carrion/martial-maneuvers': maneuvers,
+  'carrion/ravens-spirit': { fixedSkillProficiencies: ['skill-animal-handling'] },
+}
+const prepared: Readonly<Record<string, NonNullable<SubclassRule['alwaysPreparedSpellIdsByLevel']>>> = {
+  requiem: { 6: spells('animate-dead') },
+  zeal: { 3: spells('detect-evil-and-good hunter-s-mark'), 5: spells('detect-thoughts knock'), 9: spells('fear tongues'), 13: spells('divination locate-creature'), 17: spells('insect-plague scrying') },
+  inquisition: { 1: spells('detect-magic identify'), 3: spells('see-invisibility silence'), 5: spells('dispel-magic remove-curse'), 7: spells('arcane-eye locate-creature'), 9: spells('creation hallow') },
+}
+
 export const grimHollowSubclasses2014: readonly SubclassRule[] = seeds.map((seed) => {
   const id = `subclass-2014-tp-gh-${seed.classSlug}-${seed.slug}`
   const features: readonly SubclassFeature[] = seed.features.map((feature) => ({
@@ -145,6 +170,7 @@ export const grimHollowSubclasses2014: readonly SubclassRule[] = seeds.map((seed
     summary: feature.summary,
     description: feature.description,
     kind: feature.kind,
+    ...effects[seed.slug + '/' + feature.slug],
     status: 'selectable',
     sourceIds: GRIM_HOLLOW,
   }))
@@ -159,6 +185,7 @@ export const grimHollowSubclasses2014: readonly SubclassRule[] = seeds.map((seed
     status: 'selectable',
     availability: 'player',
     sourceIds: GRIM_HOLLOW,
+    alwaysPreparedSpellIdsByLevel: prepared[seed.slug],
     features,
   }
 })

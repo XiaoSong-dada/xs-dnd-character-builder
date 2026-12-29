@@ -52,6 +52,15 @@ export interface MulticlassClassRule2014 {
 
 export const multiclassClasses2014: readonly MulticlassClassRule2014[] = [
   {
+    classId: 'class-2014-illrigger', prerequisite: { anyOf: [['str', 'cha'], ['dex', 'cha']] },
+    proficiencies: { ruleset: '5e-2014', armorTraining: ['light', 'medium', 'shield'], weaponTraining: { categories: ['simple', 'martial'] } },
+  },
+  {
+    classId: 'class-2014-blood-hunter',
+    prerequisite: { anyOf: [['str', 'int'], ['dex', 'int']] },
+    proficiencies: { ruleset: '5e-2014', armorTraining: ['light', 'medium', 'shield'], weaponTraining: { categories: ['simple', 'martial'] }, toolProficiencies: ['alchemists-supplies'] },
+  },
+  {
     classId: 'class-2014-barbarian',
     prerequisite: { anyOf: [['str']] },
     proficiencies: {

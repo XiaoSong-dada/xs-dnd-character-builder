@@ -66,8 +66,9 @@ export const thirdPartyOriginFeats2024: readonly FeatRule[] = [
   // ===== 探秘艾伯伦（Exploring Eberron，X02 来源修正）=====
   // 注：专注面具与水生适性由《探秘艾伯伦》第六章的两个背景（幻身灵旅者／马伦蒂）授予。
   // 2026-10-10 按 X02 修正：此二者此前误挂德拉肯海姆，现改挂 `source-2024-tp-exploring-eberron`。
-  thirdPartyFeat('focused-mask', '专注面具', 'Focused Mask',
-    '漂泊城市之间学会用一副面具稳定心神与他人的观感：你更善于在压力下维持伪装与专注。具体效果见《探秘艾伯伦》相关章节；本项按第三方原书处理。', exploringEberron),
+  { ...thirdPartyFeat('focused-mask', '专用人格', 'Focused Personas',
+    '建立两个不同的人格。其一赋予工具熟练及检定 +1d4，另一赋予技能专精，变形时手动应用。掌握皮肤暗号。', exploringEberron),
+    prerequisite: { requiredRaceIds: ['species-2024-efa-changeling'] } },
   thirdPartyFeat('aquatic-adaptation', '水生适性', 'Aquatic Adaptation',
-    '马伦蒂的血脉使你在水中行动自如，游泳与呼吸不再受限制。具体效果见《探秘艾伯伦》相关章节；本项按第三方原书处理。', exploringEberron),
+    '获得运动熟练，可以在水下呼吸，不受有限两栖限制。游泳速度等于速度。', exploringEberron),
 ]

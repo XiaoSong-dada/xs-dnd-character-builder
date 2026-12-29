@@ -274,9 +274,27 @@ export const sources2024: readonly RuleSource[] = [
   },
   // ===== G2-E：第三方 2024 写法来源 =====
   {
+    id: 'source-2024-tp-pugilist', title: '拳斗士（第三方）', shortTitle: '拳斗士',
+    ruleset: '5e-2024', category: 'supplement', selectable: true, contentKind: 'third-party', defaultEnabled: false,
+  },
+  {
+    id: 'source-2024-tp-grim-hollow', title: '鬼魅幽谷（第三方）', shortTitle: '鬼魅幽谷',
+    ruleset: '5e-2024', category: 'supplement', selectable: true, contentKind: 'third-party', defaultEnabled: false,
+  },
+  {
     id: 'source-2024-tp-vtm',
     title: '吸血鬼：避世潜藏-血之缚（第三方）',
     shortTitle: '避世潜藏',
+    ruleset: '5e-2024',
+    category: 'supplement',
+    selectable: true,
+    contentKind: 'third-party',
+    defaultEnabled: false,
+  },
+  {
+    id: 'source-2024-tp-holiday-adventure-pack',
+    title: '惊奇一发：节日包（第三方）',
+    shortTitle: '节日包',
     ruleset: '5e-2024',
     category: 'supplement',
     selectable: true,
@@ -318,6 +336,12 @@ export const sources2024: readonly RuleSource[] = [
     contentKind: 'third-party',
     defaultEnabled: false,
   },
+  ...([
+    ['villainous-1', '反派一期'], ['villainous-2', '反派二期'], ['villainous-3', '反派三期'], ['underdark-1', '幽暗地域一期'],
+  ] as const).map(([slug, title]) => ({
+    id: 'source-2024-ua-' + slug, title: '破解奥秘：' + title, shortTitle: 'UA ' + title,
+    ruleset: '5e-2024' as const, category: 'supplement' as const, selectable: true, contentKind: 'playtest' as const, defaultEnabled: false,
+  })),
   // ===== X05：破解奥秘（UA）游玩测试来源 =====
   {
     id: 'source-2024-ua-underdark',

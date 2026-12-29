@@ -1,3 +1,5 @@
+import { artisanTools2014, carnivalTools2014 } from '@/rules/data/additional-backgrounds-2014'
+import { equipment2014 } from '@/rules/data/equipment-2014'
 import type {
   BackgroundStartingEquipmentRule,
   ClassStartingEquipmentRule,
@@ -20,7 +22,46 @@ const simpleMeleeKinds = ['simple-melee'] as const
 const martialWeaponKinds = ['martial-melee', 'martial-ranged'] as const
 const martialMeleeKinds = ['martial-melee'] as const
 
+function rolledGold(slug: string, dice: 4 | 5): StartingEquipmentOption[] {
+  return Array.from({ length: 3 * dice + 1 }, (_, i) => {
+    const gp = (dice + i) * 10
+    return { id: slug + '-gold-' + gp, label: '替代全部职业装备（' + dice + 'd4×10）· ' + gp + ' GP', grants: [], currency: { gp } }
+  })
+}
+
 export const classStartingEquipment2014: readonly ClassStartingEquipmentRule[] = [
+  {
+    classId: 'class-2014-illrigger', fixedGrants: [g('javelin', 5)],
+    groups: [
+      group('illrigger-weapons', '武器或起始金币', [
+        ...rolledGold('illrigger', 5),
+        option('pair', '两件军用武器', [], { count: 2, allowedWeaponKinds: martialWeaponKinds }),
+        option('shield', '军用武器与盾牌', [g('shield')], { count: 1, allowedWeaponKinds: martialWeaponKinds }),
+      ]),
+      group('illrigger-armor', '护甲', [
+        option('chain-shirt', '链甲衫', [g('chain-shirt')]),
+        option('leather', '皮甲、长弓与20箭', [g('leather-armor'), g('longbow'), g('arrows', 20)]),
+      ]),
+      group('illrigger-pack', '套组', [
+        option('priest', '祭司套组', [g('priest-pack')]), option('dungeon', '地城套组', [g('dungeoneer-pack')]),
+      ]),
+    ],
+  },
+  {
+    classId: 'class-2014-blood-hunter',
+    fixedGrants: [g('light-crossbow'), g('bolts', 20), g('explorer-pack'), g('alchemists-supplies')],
+    groups: [
+      group('blood-hunter-weapons', '武器或起始金币', [
+        ...rolledGold('blood-hunter', 4),
+        option('martial', '军用武器', [], { count: 1, allowedWeaponKinds: martialWeaponKinds }),
+        option('simple', '两件简易武器', [], { count: 2, allowedWeaponKinds: simpleWeaponKinds }),
+      ]),
+      group('blood-hunter-armor', '护甲', [
+        option('studded-leather', '镶钉皮甲', [g('studded-leather')]),
+        option('scale-mail', '鳞甲', [g('scale-mail')]),
+      ]),
+    ],
+  },
   {
     classId: 'class-2014-artificer',
     fixedGrants: [g('light-crossbow'), g('bolts', 20), g('thieves-tools'), g('dungeoneer-pack')],
@@ -254,7 +295,27 @@ export const classStartingEquipment2014: readonly ClassStartingEquipmentRule[] =
   },
 ]
 
+function toolOptions(ids: readonly string[]): StartingEquipmentOption[] {
+  return ids.map(id => option(id, equipment2014.find(item => item.id === id)?.name ?? id, [g(id)]))
+}
+
 export const backgroundStartingEquipment2014: readonly BackgroundStartingEquipmentRule[] = [
+  { backgroundId: 'background-2014-simic-scientist', grants: [g('simic-insignia'), g('common-clothes'), g('research-journal'), g('ink-pen'), g('ink-bottle'), g('oil-flask'), g('acid'), g('simic-specimens')], gp: 10 },
+  { backgroundId: 'background-2014-faceless', grants: [g('disguise-kit'), g('costume')], gp: 10 },
+  {
+    backgroundId: 'background-2014-witchlight-hand', grants: [g('playing-card-set'), g('feywild-trinket')], gp: 8,
+    groups: [
+      group('witchlight-hand-tool', '选择易容工具或一件乐器', toolOptions(carnivalTools2014)),
+      group('witchlight-hand-outfit', '选择嘉年华服装', [option('uniform', '嘉年华制服', [g('carnival-uniform')]), option('costume', '戏服', [g('costume')])]),
+    ],
+  },
+  { backgroundId: 'background-2014-anthropologist', grants: [g('research-journal'), g('ink-bottle'), g('ink-pen'), g('travelers-clothes'), g('personal-trinket')], gp: 10 },
+  { backgroundId: 'background-2014-archaeologist', grants: [g('ruins-map-case'), g('lantern-bullseye'), g('miners-pick'), g('travelers-clothes'), g('shovel'), g('tent'), g('excavated-trinket')], gp: 25 },
+  { backgroundId: 'background-2014-reformed-cultist', grants: [g('holy-symbol'), g('vestments'), g('common-clothes')], gp: 15 },
+  { backgroundId: 'background-2014-celebrity-adventurers-scion', grants: [g('disguise-kit'), g('fine-clothes')], gp: 30 },
+  { backgroundId: 'background-2014-plaintiff', grants: [g('fine-clothes')], gp: 20, groups: [group('plaintiff-tool', '选择一套工匠工具', toolOptions(artisanTools2014))] },
+  { backgroundId: 'background-2014-haunted-one', grants: [g('chest'), g('crowbar'), g('hammer'), g('wooden-stake', 3), g('holy-symbol'), g('holy-water'), g('manacles'), g('mirror-steel'), g('oil-flask'), g('tinderbox'), g('torch', 3), g('horror-trinket'), g('common-clothes')], sp: 1 },
+  { backgroundId: 'background-2014-investigator', grants: [g('magnifying-glass'), g('case-evidence'), g('common-clothes')], gp: 10 },
   { backgroundId: 'background-2014-acolyte', grants: [g('holy-symbol'), g('prayer-book'), g('incense-stick', 5), g('vestments'), g('common-clothes')], gp: 15 },
   { backgroundId: 'background-2014-charlatan', grants: [g('fine-clothes'), g('disguise-kit'), g('con-tools'), g('colored-liquid-bottles')], gp: 15 },
   { backgroundId: 'background-2014-criminal', grants: [g('crowbar'), g('dark-hooded-clothes')], gp: 15 },

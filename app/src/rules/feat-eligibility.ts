@@ -1,3 +1,4 @@
+import { getClassLevel } from '@/rules/multiclass'
 import { deriveAbilities } from '@/rules/derive'
 import { classHasFightingStyle, collectArmorTrainings, listAcquiredFeatSources, listFeatGrants, type FeatEligibilityContext } from '@/rules/feats'
 import { getRulesRepository } from '@/rules/repositories'
@@ -90,6 +91,7 @@ export function getFeatEligibilityContext(
     raceId: draft.raceId,
     subraceId: draft.subraceId,
     level: checkpointLevel,
+    hasKindredClass: getClassLevel(draft, 'class-2024-kindred') > 0 && draft.enabledSourceIds.includes('source-2024-tp-vtm'),
     hasFightingStyle: classHasFightingStyle(repository, draft.classId, draft.targetLevel),
     armorTrainings: collectArmorTrainings(draft, repository),
     acquiredFeatIds,

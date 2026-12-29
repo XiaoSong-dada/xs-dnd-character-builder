@@ -47,12 +47,12 @@ function combatDraft(fighter: number, rogue: number, overrides: Partial<Characte
 }
 
 describe('MC-B01 兼职先决数据完整性', () => {
-  it('2014 全部 13 个职业都已登记先决与兼职熟练项', () => {
+  it('2014 既有与第三方职业都已登记先决与兼职熟练项', () => {
     const repositoryClassIds = [
       'class-2014-artificer', 'class-2014-barbarian', 'class-2014-bard', 'class-2014-cleric',
       'class-2014-druid', 'class-2014-fighter', 'class-2014-monk', 'class-2014-paladin',
       'class-2014-ranger', 'class-2014-rogue', 'class-2014-sorcerer', 'class-2014-warlock',
-      'class-2014-wizard',
+      'class-2014-wizard', 'class-2014-blood-hunter', 'class-2014-illrigger',
     ]
     expect(multiclassClasses2014.map((entry) => entry.classId).sort()).toEqual([...repositoryClassIds].sort())
     for (const entry of multiclassClasses2014) {
@@ -61,12 +61,12 @@ describe('MC-B01 兼职先决数据完整性', () => {
     }
   })
 
-  it('2024 全部 12 核心职业 + UA 职业都已登记兼职熟练项', () => {
+  it('2024 全部 12 核心职业 + 奇械锻炉 + UA 职业都已登记兼职熟练项', () => {
     const expected = [
       'class-2024-barbarian', 'class-2024-bard', 'class-2024-cleric', 'class-2024-druid',
       'class-2024-fighter', 'class-2024-monk', 'class-2024-paladin', 'class-2024-ranger',
       'class-2024-rogue', 'class-2024-sorcerer', 'class-2024-warlock', 'class-2024-wizard',
-      'class-2024-ua-artificer', 'class-2024-ua-psion',
+      'class-2024-ua-artificer', 'class-2024-efa-artificer', 'class-2024-ua-psion', 'class-2024-kindred', 'class-2024-monster-hunter', 'class-2024-gunslinger', 'class-2024-pugilist',
     ]
     expect(Object.keys(multiclassProficiencyGrants2024).sort()).toEqual([...expected].sort())
     expect(Object.keys(multiclassPrerequisites2024).sort()).toEqual([...expected].sort())

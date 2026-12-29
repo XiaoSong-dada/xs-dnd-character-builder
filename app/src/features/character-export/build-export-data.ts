@@ -1,3 +1,4 @@
+import { listCharacterFeatures } from '@/rules/multiclass-features'
 import { ABILITY_LABELS } from '@/rules/data/feats-2014'
 import { decodeAbilityImprovement, formatFeatBonusOption, listFeatGrants } from '@/rules/feats'
 import { getRulesRepository } from '@/rules/repositories'
@@ -8,7 +9,7 @@ import { getEffectiveSpeciesFeatures, getEffectiveSpeciesSize } from '@/rules/or
 import { listSessionResources } from '@/rules/session-resources'
 import { getClassLevelLabel, getHitDiceFaces } from '@/rules/multiclass-session'
 import { getClassEntries, getTotalLevel } from '@/rules/multiclass'
-import { getCantripScalingAtLevel, getAlwaysPreparedSpellIds, getAvailableSpells, getEffectiveSpellSlots, getMagicalSecretsSpellIds, getSpeciesSpellcastingProfiles, getSpellcastingConfig, listClassSpellSelections, listSpellcastingScopes, usesPreparedSelection } from '@/rules/spellcasting'
+import { getCantripScalingAtLevel, getAlwaysPreparedSpellIds, getAvailableSpells, getEffectiveSpellbookIds, getEffectiveSpellSlots, getMagicalSecretsSpellIds, getSpeciesSpellcastingProfiles, getSpellcastingConfig, listClassSpellSelections, listSpellcastingScopes, usesPreparedSelection } from '@/rules/spellcasting'
 import { getFixedSpeciesLanguages } from '@/rules/languages'
 import { isSourceEnabled } from '@/rules/source-books'
 import { buildTimeline } from '@/rules/timeline'
@@ -344,8 +345,8 @@ function buildFeatures(draft: CharacterDraft, derived: DerivedCharacter): Export
     ...resolveSelectedFeatures(draft),
     ...originFeatEntries,
     ...manualFeatEntries,
-    ...(subclass?.features ?? []).filter((feature) => feature.level <= draft.targetLevel).map((feature) => ({ id: feature.id, category: 'subclass' as const, name: feature.name, summary: feature.summary, priority: 20 })),
-    ...(classRule?.features ?? []).filter((feature) => feature.level <= draft.targetLevel).map((feature) => ({ id: feature.id, category: 'class' as const, name: feature.name, summary: feature.summary, priority: 30 })),
+    ...listCharacterFeatures(draft).filter(f => 'subclassId' in f && f.subclassId === subclass?.id).map((feature) => ({ id: feature.id, category: 'subclass' as const, name: feature.name, summary: feature.summary, priority: 20 })),
+    ...listCharacterFeatures(draft).filter(f => 'classId' in f && f.classId === classRule?.id).map((feature) => ({ id: feature.id, category: 'class' as const, name: feature.name, summary: feature.summary, priority: 30 })),
     ...raceFeatures,
     ...getSpeciesSpellcastingProfiles(draft, derived).map((profile) => ({
       id: profile.id, category: 'race' as const, name: `${profile.sourceName}施法`, priority: 40,
@@ -413,7 +414,7 @@ function spellOwners(draft: CharacterDraft): ReadonlyMap<string, string> {
   const owners = new Map<string, string>()
   if (getClassEntries(draft).length <= 1) return owners
   for (const { classId, selections } of listClassSpellSelections(draft)) {
-    for (const id of [...selections.cantripIds, ...selections.knownSpellIds, ...selections.preparedSpellIds, ...selections.spellbookSpellIds]) {
+    for (const id of [...selections.cantripIds, ...selections.knownSpellIds, ...selections.preparedSpellIds, ...getEffectiveSpellbookIds(draft, classId)]) {
       if (!owners.has(id)) owners.set(id, classId)
     }
   }
@@ -472,26 +473,33 @@ function spellList(draft: CharacterDraft, diagnostics: ExportDiagnostic[]): read
   const repository = getRulesRepository(draft.ruleset)
   const config = getSpellcastingConfig(draft)
   const multiClass = getClassEntries(draft).length > 1
+  const spellbookScopes = listSpellcastingScopes(draft).filter(scope => scope.config.mode === 'spellbook')
+  const effectivePrepared = (classId: string, ids: readonly string[]) => spellbookScopes.some(scope => scope.classId === classId)
+    ? ids.filter(id => getEffectiveSpellbookIds(draft, classId).includes(id))
+    : ids
   const scoped = multiClass
-    ? listClassSpellSelections(draft).flatMap(({ selections }) => [
+    ? listClassSpellSelections(draft).flatMap(({ classId, selections }) => [
         ...selections.cantripIds,
         ...selections.knownSpellIds,
-        ...selections.preparedSpellIds,
-        ...selections.spellbookSpellIds,
+        ...effectivePrepared(classId, selections.preparedSpellIds),
+        ...getEffectiveSpellbookIds(draft, classId),
       ])
     : []
   const selections = draft.spellSelections
   const baseIds = multiClass
     ? [...new Set(scoped)]
     : config?.mode === 'spellbook'
-      ? [...selections.cantripIds, ...selections.spellbookSpellIds]
+      ? [...selections.cantripIds, ...getEffectiveSpellbookIds(draft, draft.classId ?? '')]
       : config && usesPreparedSelection(config)
         ? [...selections.cantripIds, ...getAvailableSpells(draft, config).filter((spell) => spell.level > 0).map((spell) => spell.id)]
         : [...selections.cantripIds, ...selections.knownSpellIds]
   const alwaysPrepared = getAlwaysPreparedSpellIds(draft)
   const manual = normalizeManualEdits(draft.manualEdits).addedSpells
   const ids = [...new Set([...baseIds, ...alwaysPrepared, ...getMagicalSecretsSpellIds(draft), ...manual.map((item) => item.spellId)])]
-  const prepared = new Set([...selections.preparedSpellIds, ...alwaysPrepared, ...manual.filter((item) => item.prepared).map((item) => item.spellId)])
+  const preparedIds = multiClass
+    ? listClassSpellSelections(draft).flatMap(({ classId, selections }) => effectivePrepared(classId, selections.preparedSpellIds))
+    : effectivePrepared(draft.classId ?? '', selections.preparedSpellIds)
+  const prepared = new Set([...preparedIds, ...alwaysPrepared, ...manual.filter((item) => item.prepared).map((item) => item.spellId)])
   const owners = spellOwners(draft)
   return ids.map((id) => {
     const spell = repository.getSpell(id)

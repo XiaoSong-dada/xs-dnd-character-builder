@@ -14,7 +14,7 @@ const RECOVERY_LABELS: Readonly<Record<ClassResource['recovery'], string>> = {
 export function getResourceMax(resource: ClassResource, level: number, abilityModifier = 0): number {
   if (resource.maxFromAbility) {
     const { minimum, multiplier = 1 } = resource.maxFromAbility
-    return Math.max(minimum, abilityModifier * multiplier)
+    return Math.max(minimum, abilityModifier * multiplier + (resource.maxFromAbility.offset ?? 0))
   }
   if (!resource.maxByLevel?.length) return 0
   const index = Math.min(Math.max(1, Math.trunc(level)), resource.maxByLevel.length) - 1

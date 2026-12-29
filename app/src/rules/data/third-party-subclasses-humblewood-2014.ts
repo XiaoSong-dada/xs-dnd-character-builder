@@ -2,7 +2,7 @@ import type { SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types
 
 /** G3-I2e：《谦卑林》(Humblewood) 与《谦卑林故事集》(Humblewood Tales) 第三方子职（2014 口径）。
  *  来源 ID：谦卑林 `tp-humblewood-index`、谦卑林故事集 `tp-humblewood-tales-index`（逐条各自登记）。
- *  第三方合作内容，来源默认关闭、需 DM 同意；仅登记选择与展示所需元数据与原创中文摘要，效果不进入自动计算。 */
+ *  第三方合作内容，来源默认关闭、需 DM 同意；固定授予与独立计数按核验数据结算，条件效果与临时选择手动处理。 */
 
 const HUMBLEWOOD = ['tp-humblewood-index'] as const
 const HUMBLEWOOD_TALES = ['tp-humblewood-tales-index'] as const
@@ -168,6 +168,30 @@ const seeds: readonly SubclassSeed[] = [
   },
 ]
 
+// §5313—5316、5319、5322、5324。地脉法术只在匹配环境且调谐期间有效，不并入固定常备。
+const long = { resource: { recovery: 'long-rest', maxByLevel: Array(20).fill(1) } } as const
+const short = { resource: { recovery: 'short-rest', maxByLevel: Array(20).fill(1) } } as const
+const effects: Readonly<Record<string, Partial<SubclassFeature>>> = {
+  'cleric/community/blessing-of-the-hearth': { toolProficiencies: ['cooks-utensils'] },
+  'cleric/night/eye-of-twilight': long,
+  'cleric/night/ward-of-shadows': { resource: { recovery: 'long-rest', maxFromAbility: { ability: 'wis', minimum: 1 } } },
+  'fighter/outlaw/blindside': short,
+  'druid/watch/heartbeat-of-the-land': { skillExpertise: ['skill-nature', 'skill-insight'] },
+  'druid/watch/bond-of-shelter': long,
+  'wizard/leyline/thrum-of-the-land': { resource: { recovery: 'long-rest', maxByLevel: Array.from({ length: 20 }, (_, i) => i >= 13 ? 1 : 0), note: '仅限六环以上的增益。' } },
+  'wizard/leyline/natural-disruption': long,
+  'wizard/leyline/leyline-weaving': long,
+  'warlock/predator/bonus-proficiencies': { skillExpertise: ['skill-survival'] },
+  'warlock/predator/form-of-the-beast': { resource: { recovery: 'short-rest', maxByLevel: Array(20).fill(2) } },
+  'warlock/predator/thrill-of-the-hunt': { resource: { ...short.resource, note: '啃咬或爪击重击可手动恢复。' } },
+  'warlock/predator/fearsome-presence': short,
+}
+const spells = (list: string) => list.split(' ').map(id => 'spell-2014-' + id)
+const prepared: Readonly<Record<string, NonNullable<SubclassRule['alwaysPreparedSpellIdsByLevel']>>> = {
+  community: { 1: spells('bless goodberry'), 3: spells('aid heroism'), 5: spells('beacon-of-hope spirit-guardians'), 7: spells('banishment mordenkainen-s-faithful-hound'), 9: spells('mass-cure-wounds rary-s-telepathic-bond') },
+  night: { 1: spells('sleep veil-of-dusk'), 3: spells('darkness moonbeam'), 5: spells('nondetection globe-of-twilight'), 7: spells('divination stellar-bodies'), 9: spells('dream seeming') },
+}
+
 export const humblewoodSubclasses2014: readonly SubclassRule[] = seeds.map((seed) => {
   const id = `subclass-2014-tp-${seed.bookAbbr}-${seed.classSlug}-${seed.slug}`
   const features: readonly SubclassFeature[] = seed.features.map((feature) => ({
@@ -179,6 +203,7 @@ export const humblewoodSubclasses2014: readonly SubclassRule[] = seeds.map((seed
     summary: feature.summary,
     description: feature.description,
     kind: feature.kind,
+    ...effects[seed.classSlug + '/' + seed.slug + '/' + feature.slug],
     status: 'selectable',
     sourceIds: seed.sourceId,
   }))
@@ -194,5 +219,7 @@ export const humblewoodSubclasses2014: readonly SubclassRule[] = seeds.map((seed
     availability: 'player',
     sourceIds: seed.sourceId,
     features,
+    alwaysPreparedSpellIdsByLevel: prepared[seed.slug],
+    spellbookSpellIds: seed.slug === 'predator' ? spells('hunter-s-mark jump alter-self ambush-prey blink slow dominate-beast freedom-of-movement contagion mislead') : undefined,
   }
 })

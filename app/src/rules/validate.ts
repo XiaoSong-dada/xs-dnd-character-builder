@@ -1,3 +1,4 @@
+import { conflictingElementalInvocations } from '@/rules/data/villainous-options-2024'
 import { getRulesRepository } from '@/rules/repositories'
 import { isCustomEntryId } from '@/rules/custom-content'
 import { deriveAbilities } from '@/rules/derive'
@@ -17,17 +18,19 @@ import { areBaseAbilitiesValid, areOriginAbilitiesWithinCap, isPointBuyMethod } 
 import { getFlexibleBonusGroups, getFlexibleBonusRule, getRaceAbilityBonuses, SKILL_IDS } from '@/rules/derive'
 import { buildTimelineForDraft } from '@/rules/timeline'
 import { getOptionPrerequisiteFailures, type OptionPrerequisiteFailure } from '@/rules/option-prerequisites'
-import { getAvailableSpells, getCheckpointCandidates, getRequiredCantripCount, getRequiredSpellbookCount, getRequiredSpellCount, getSelectedSpellIds, getSpellbookExtraAllowance, getSpellbookExtraCandidates, getSpellcastingConfig, listSpellcastingScopes } from '@/rules/spellcasting'
-import { getLanguageOptions, getRequiredLanguageCount } from '@/rules/languages'
+import { getAvailableSpells, getCheckpointCandidates, getEffectiveSpellbookIds, getRequiredCantripCount, getRequiredSpellbookCount, getRequiredSpellCount, getSelectedSpellIds, getSpellbookExtraAllowance, getSpellbookExtraCandidates, getSpellcastingConfig, listSpellcastingScopes } from '@/rules/spellcasting'
+import { getRequiredLanguageCount } from '@/rules/languages'
 import { getBackgroundAllocationIssue, getOriginStepBlockers, getSpeciesProficiencyBlockers, getSpeciesChoiceCheckpoints, getValidSpeciesChoice } from '@/rules/origins'
 import { validateWeaponMasterySelection } from '@/rules/weapon-mastery'
 import { buildStartingEquipmentState, isStartingEquipmentComplete } from '@/rules/starting-equipment'
 import { isSourceEnabled } from '@/rules/source-books'
 import { getActiveLineageRecord, getSpeciesLegacyBenefits } from '@/rules/species-legacy'
 import { isSelectionCheckpointActive, manualFeatParentCheckpointId } from '@/rules/feats'
-import { getClassEntries, getMaxClassLevel, MAX_CHARACTER_LEVEL, MIN_CHARACTER_LEVEL, MIN_CLASS_LEVEL } from '@/rules/multiclass'
+import { getClassEntries, getClassLevel, getClassSubclassId, getMaxClassLevel, MAX_CHARACTER_LEVEL, MIN_CHARACTER_LEVEL, MIN_CLASS_LEVEL } from '@/rules/multiclass'
 import { getMulticlassPrerequisiteReport } from '@/rules/multiclass-prerequisites'
+import { getPersonaBardLevel, getValidPersonaOwnedIds, getValidPersonaWornIds, PERSONA_OWNED_CHECKPOINT_ID, PERSONA_WORN_CHECKPOINT_ID } from '@/rules/persona-mask-selection'
 import { artificerInfusions2014, getArtificerInfusedItemLimit } from '@/rules/data/artificer-2014'
+import { efaPlans } from '@/rules/data/efa-artificer-2024'
 import { artificerReplicatePlans2024, getArtificerReplicatedItemLimit2024 } from '@/rules/data/ua-artificer-2024'
 import type { AbilityKey, CharacterDraft, ValidationIssue } from '@/types/character'
 import type { RulesRepository } from '@/types/rules'
@@ -197,8 +200,16 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
   }
   const infusionActive = draft.classId === 'class-2014-artificer'
     && Boolean(isSourceEnabled(repository.getClass(draft.classId)?.sourceIds ?? [], draft.enabledSourceIds, repository))
-  const replicateActive = draft.classId === 'class-2024-ua-artificer'
-    && Boolean(isSourceEnabled(repository.getClass(draft.classId)?.sourceIds ?? [], draft.enabledSourceIds, repository))
+  if (getClassLevel(draft, 'class-2024-kindred') && listFeatGrants(draft, repository).some(g => g.featId === 'feat-2024-tp-thin-blooded')) {
+    issues.push({ id: 'kindred-thin-blood-conflict', step: 'timeline', severity: 'error', message: '薄血角色不能获得血族职业等级。', resolution: '请更换薄血专长或移除血族等级。' })
+  }
+  const efa = getClassLevel(draft, 'class-2024-efa-artificer') > 0
+  const artificerId = efa ? 'class-2024-efa-artificer' : 'class-2024-ua-artificer'
+  const artificerLevel = getClassLevel(draft, artificerId)
+  const replicateActive = artificerLevel > 0 && isSourceEnabled(repository.getClass(artificerId)?.sourceIds ?? [], draft.enabledSourceIds, repository)
+  if (efa && getClassLevel(draft, 'class-2024-ua-artificer') > 0) {
+    issues.push({ id: 'artificer-edition-conflict', step: 'timeline', severity: 'error', message: '奇械师的正式版与游玩测试版不能重复兼职。', resolution: '请只保留一个版本的奇械师。' })
+  }
   const infusionAssignments = draft.infusionAssignments ?? []
   if (infusionAssignments.length > 0 && !infusionActive && !replicateActive) {
     issues.push({ id: 'infusions-inactive', step: 'equipment', severity: 'warning', message: '奇械师灌注／仿制绑定已保留，但当前职业或来源不允许它们生效。', resolution: '重新选择奇械师并启用对应来源后会自动恢复。' })
@@ -232,9 +243,12 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
   }
   if (replicateActive) {
     const knownPlanIds = new Set(draft.selections
-      .filter((selection) => selection.checkpointId.startsWith('artificer-2024-plans-') && !selection.invalidatedAt)
+      .filter((selection) => selection.checkpointId.startsWith(efa ? 'efa-artificer-2024-plans-' : 'artificer-2024-plans-') && !selection.invalidatedAt)
       .flatMap((selection) => selection.optionIds))
-    const limit = getArtificerReplicatedItemLimit2024(draft.targetLevel)
+    const plans = efa ? efaPlans : artificerReplicatePlans2024
+    const extraArmor = efa && artificerLevel >= 9 && getClassSubclassId(draft, artificerId) === 'subclass-2024-efa-artificer-armorer'
+      && infusionAssignments.some(({ infusionId }) => plans.some(plan => plan.id === infusionId && repository.getEquipment(plan.replicateItemId)?.magicItemCategory === 'armor'))
+    const limit = getArtificerReplicatedItemLimit2024(artificerLevel) + Number(extraArmor)
     if (infusionAssignments.length > limit) {
       issues.push({ id: 'replicate-limit', step: 'equipment', severity: 'error', message: '同时存在的仿制魔法物品超过当前奇械师等级上限。', resolution: `当前最多同时存在 ${limit} 件仿制魔法物品。` })
     }
@@ -243,12 +257,12 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
     if (new Set(planIds).size !== planIds.length) issues.push({ id: 'replicate-duplicate', step: 'equipment', severity: 'error', message: '同一个仿制方案被重复使用。', resolution: '每件仿制物品必须基于不同的已知方案。' })
     if (new Set(itemEntryIds).size !== itemEntryIds.length) issues.push({ id: 'replicate-item-duplicate', step: 'equipment', severity: 'error', message: '同一件物品不能承载多个仿制绑定。', resolution: '为重复绑定的仿制方案更换物品。' })
     for (const assignment of infusionAssignments) {
-      const planRule = artificerReplicatePlans2024.find((item) => item.id === assignment.infusionId)
+      const planRule = plans.find((item) => item.id === assignment.infusionId)
       const entry = draft.inventory.find((item) => item.id === assignment.inventoryEntryId)
       const item = entry ? repository.getEquipment(entry.itemId) : undefined
       if (!planRule || !knownPlanIds.has(assignment.infusionId)) {
         issues.push({ id: `replicate-not-known-${assignment.infusionId}`, step: 'equipment', severity: 'error', message: `仿制方案“${planRule?.name ?? assignment.infusionId}”尚未掌握或因降级失效。`, resolution: '返回时间线检查已知仿制方案。' })
-      } else if (planRule.minimumLevel > draft.targetLevel) {
+      } else if (planRule.minimumLevel > artificerLevel) {
         issues.push({ id: `replicate-level-${assignment.infusionId}`, step: 'equipment', severity: 'error', message: `仿制方案“${planRule.name}”的等级前置不满足。`, resolution: `需要奇械师 ${planRule.minimumLevel} 级。` })
       }
       if (!entry || !item) {
@@ -268,7 +282,7 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
       .filter((entry) => entry.sourceKind !== 'legacy')
       .map((entry) => `${entry.sourceKind}:${entry.sourceId}:${entry.itemId}:${entry.quantity}`)
       .sort()
-    if (expectedKeys.join('|') !== actualKeys.join('|') || draft.currency.gp !== expected.currency.gp) {
+    if (expectedKeys.join('|') !== actualKeys.join('|') || draft.currency.gp !== expected.currency.gp || draft.currency.sp !== expected.currency.sp) {
       issues.push({
         id: 'starting-equipment-out-of-sync',
         step: 'equipment',
@@ -343,10 +357,12 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
       step: 'origin',
       severity: 'error',
       message: '语言选择尚未完成。',
-      resolution: `请选择${requiredLanguages}种不同的额外语言。`,
+      resolution: originBlockers.find((blocker) => blocker.id === 'background-languages')?.resolution ?? `请选择${requiredLanguages}种不同的额外语言。`,
     })
   }
-  for (const blocker of originBlockers.filter((item) => item.id.startsWith('background-tool-choice'))) {
+  for (const blocker of originBlockers.filter((item) => item.id.startsWith('background-tool-choice')
+    || item.id === 'background-skill-choice' || item.id === 'background-languages-restricted'
+    || item.id === 'language-invalid' || item.id === 'language-rare-count')) {
     issues.push({
       id: blocker.id,
       step: 'origin',
@@ -356,16 +372,6 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
     })
   }
   if (draft.ruleset === '5e-2024') {
-    const languageOptions = new Set(getLanguageOptions('5e-2024'))
-    if (draft.languages.some((language) => !languageOptions.has(language))) {
-      issues.push({
-        id: 'language-invalid',
-        step: 'origin',
-        severity: 'error',
-        message: '语言选择包含标准表之外的选项。',
-        resolution: '从通用手语、龙语、矮人语、精灵语、巨人语、侏儒语、地精语、半身人语、兽人语中选择。',
-      })
-    }
     const allocationIssue = getBackgroundAllocationIssue(draft, repository)
     if (originBlockers.some((blocker) => blocker.id === 'background-ability-allocation')) {
       issues.push({
@@ -502,7 +508,7 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
         && (
           nonTranscribedBookCount < requiredSpellbook
           || draft.spellSelections.spellbookSpellIds.some((id) => !availableIds.has(id))
-          || selectedSpellIds.some((id) => !draft.spellSelections.spellbookSpellIds.includes(id))
+          || selectedSpellIds.some((id) => !getEffectiveSpellbookIds(draft, draft.classId ?? '').includes(id))
         )
       ) {
         issues.push({ id: 'spellbook-count', step: 'spells', severity: 'error', message: '法术书内容尚未完成，或准备了不在书中的法术。', resolution: `法术书需要包含至少${requiredSpellbook}个当前可用法师法术（抄录与额外入书不计入）。` })
@@ -544,6 +550,29 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
     const checkpointLevels = new Map(timeline.map((checkpoint) => [checkpoint.id, checkpoint.level]))
     const timelineCheckpointIds = new Set(timeline.map((checkpoint) => checkpoint.id))
     const isV2024 = repository.ruleset === '5e-2024'
+    const personaLevel = getPersonaBardLevel(draft)
+    if (personaLevel) {
+      const ownedRecords = draft.selections.filter(item => item.checkpointId === PERSONA_OWNED_CHECKPOINT_ID && !item.invalidatedAt)
+      const ownedIds = ownedRecords[0]?.optionIds ?? []
+      const ownedCount = ownedIds.length
+      const expectedOwned = personaLevel >= 14 ? 5 : personaLevel >= 6 ? 4 : 3
+      // 必选数量沿用时间线检查点；同样数量但包含重复、错误 ID 或多条活动记录时仍须报错。
+      if (ownedRecords.length > 1 || new Set(ownedIds).size !== ownedCount || (ownedCount === expectedOwned && getValidPersonaOwnedIds(draft).length !== expectedOwned)) {
+        issues.push({ id: 'persona-owned-invalid', step: 'timeline', severity: 'error', message: '人格面具的拥有记录包含重复或无效的选择。', resolution: `重新确认 ${expectedOwned} 副不同的人格面具。` })
+      }
+      const wornRecords = draft.selections.filter(item => item.checkpointId === PERSONA_WORN_CHECKPOINT_ID && !item.invalidatedAt)
+      const wornIds = wornRecords[0]?.optionIds ?? []
+      const wornCount = wornIds.length
+      const maxWorn = personaLevel >= 14 ? 2 : 1
+      let wornIssue: string | undefined
+      if (wornRecords.length > 1) wornIssue = '存在多条活动佩戴记录。'
+      else if (new Set(wornIds).size !== wornCount) wornIssue = '同一面具被重复佩戴。'
+      else if (wornCount > maxWorn) wornIssue = `当前等级至多可以佩戴 ${maxWorn} 副面具。`
+      else if (getValidPersonaWornIds(draft).length !== wornCount) wornIssue = '佩戴选择包含未拥有或无效的面具。'
+      if (wornIssue) {
+        issues.push({ id: 'persona-worn-invalid', step: 'timeline', severity: 'error', message: wornIssue, resolution: `仅从当前拥有的面具中选择至多 ${maxWorn} 副不同面具佩戴，也可以留空。` })
+      }
+    }
     for (const checkpoint of timeline) {
       const selection = draft.selections.find((item) => item.checkpointId === checkpoint.id && !item.invalidatedAt)
       const count = selection?.optionIds.length ?? 0
@@ -562,7 +591,7 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
       }
       if (isV2024 && checkpoint.candidateKind === 'weapon-mastery' && selection) {
         // 武器精通：非法候选由通用候选检查处理（含近战限定）；此处只补充重复选择校验。
-        const masteryIssues = validateWeaponMasterySelection(repository, selection, bounds.min)
+        const masteryIssues = validateWeaponMasterySelection(repository, selection, bounds.min, draft.enabledSourceIds)
           .filter((message) => message === '同一种武器不能重复选择。')
         for (const message of masteryIssues) {
           issues.push({
@@ -595,7 +624,7 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
         const option = repository.getOption(optionId) ?? repository.getFeat(optionId)
         // 选项先决（等级／依赖选项／依赖法术）与候选卡共用同一套判定：
         // `minimumLevel` 是**所属职业等级**，兼职时不能用角色总等级。
-        if (option) {
+        if (option && checkpoint.id !== PERSONA_WORN_CHECKPOINT_ID) {
           for (const failure of getOptionPrerequisiteFailures(option, {
             draft,
             repository,
@@ -696,7 +725,7 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
     // 正常变更会把选择标记失效，但导入草稿或旧数据未必有标记。这里对不在时间线中的
     // 有效选择再按先决复核一次，保证「已有角色失去前置」时能点名受影响的祈唤。
     for (const selection of draft.selections) {
-      if (selection.invalidatedAt || timelineCheckpointIds.has(selection.checkpointId)) continue
+      if (selection.invalidatedAt || timelineCheckpointIds.has(selection.checkpointId) || selection.checkpointId === PERSONA_WORN_CHECKPOINT_ID) continue
       for (const optionId of selection.optionIds) {
         const option = repository.getOption(optionId) ?? repository.getFeat(optionId)
         if (!option) continue
@@ -734,6 +763,12 @@ export function validateDraft(draft: CharacterDraft): readonly ValidationIssue[]
         message: `不可复选专长「${feat.name}」被重复取得（${labels.join('、')}）。`,
         resolution: '更换其中一处来源；背景、物种与职业授予的同一专长只能取得一次。',
       })
+    }
+    if (isV2024 && conflictingElementalInvocations(draft.selections
+      .filter(item => !item.invalidatedAt && timelineCheckpointIds.has(item.checkpointId) && item.checkpointId.startsWith('class-2024-warlock-invocations-'))
+      .flatMap(item => item.optionIds))) {
+      issues.push({ id: 'ua-elemental-invocation-conflict', step: 'timeline', severity: 'error',
+        message: '元素转化只能选择一次，元素满溢不能重复选择同种伤害。', resolution: '更换重复的祈唤或元素。' })
     }
     for (const group of new Set(timeline.map((checkpoint) => checkpoint.uniqueGroup).filter((value): value is string => Boolean(value)))) {
       const selectedIds = timeline
@@ -881,6 +916,8 @@ export function validateSubclassSelections(draft: CharacterDraft): readonly Vali
       const min = feature.minSelections ?? 1
       const max = feature.maxSelections ?? 1
       const checkpointId = `subclass-feature-${feature.id}`
+      // 面具数量由时间线按当前吟游诗人等级验证，额外合法性由 validateDraft 统一处理。
+      if (checkpointId === PERSONA_OWNED_CHECKPOINT_ID || checkpointId === PERSONA_WORN_CHECKPOINT_ID) continue
       const count = draft.selections
         .find((item) => item.checkpointId === checkpointId && !item.invalidatedAt)
         ?.optionIds.length ?? 0

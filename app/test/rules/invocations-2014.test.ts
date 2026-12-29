@@ -70,11 +70,11 @@ const candidatesAt = (level: number) =>
   timelineAt(level).find((checkpoint) => checkpoint.id === `warlock-2014-invocations-${level}`)?.optionIds ?? []
 
 describe('2014 邪术师魔能祈唤数据', () => {
-  it('54 条：ID 与名称唯一、英文名齐备、来源分布为 PHB 32 / XGtE 14 / TCoE 8', () => {
-    expect(invocations2014).toHaveLength(54)
-    expect(INVOCATION_2014_OPTION_IDS).toHaveLength(54)
-    expect(new Set(invocations2014.map((option) => option.id)).size).toBe(54)
-    expect(new Set(invocations2014.map((option) => option.name)).size).toBe(54)
+  it('58 条（含谦卑林故事集 4 条）：ID 与名称唯一、英文名齐备、来源分布为 PHB 32 / XGtE 14 / TCoE 8', () => {
+    expect(invocations2014).toHaveLength(58)
+    expect(INVOCATION_2014_OPTION_IDS).toHaveLength(58)
+    expect(new Set(invocations2014.map((option) => option.id)).size).toBe(58)
+    expect(new Set(invocations2014.map((option) => option.name)).size).toBe(58)
     expect(invocations2014.every((option) => (option.englishName?.length ?? 0) > 0)).toBe(true)
 
     const countBySource = (sourceId: string) =>
@@ -83,7 +83,8 @@ describe('2014 邪术师魔能祈唤数据', () => {
     expect(countBySource('xgte-2017-index')).toBe(14)
     expect(countBySource('tcoe-2020-index')).toBe(8)
 
-    const allowedSources = new Set(ALL_SOURCES)
+    expect(countBySource('tp-humblewood-tales-index')).toBe(4)
+    const allowedSources = new Set([...ALL_SOURCES, 'tp-humblewood-tales-index'])
     for (const option of invocations2014) {
       expect(option.sourceIds.length, option.id).toBe(1)
       expect(allowedSources.has(option.sourceIds[0] ?? ''), option.id).toBe(true)
@@ -119,13 +120,13 @@ describe('2014 邪术师魔能祈唤数据', () => {
     expect(nameOf('pact-talisman')).toBe('符之魔契')
   })
 
-  it('先决分布：等级 30 条、魔契 15 条、法术 5 条、无先决 12 条', () => {
+  it('先决分布：等级 31 条、魔契 18 条、法术 5 条、无先决 12 条', () => {
     const hasLevel = (option: (typeof invocations2014)[number]) => option.minimumLevel !== undefined
     const hasPact = (option: (typeof invocations2014)[number]) => (option.requiredOptionIds?.length ?? 0) > 0
     const hasSpell = (option: (typeof invocations2014)[number]) => (option.requiredSpellIds?.length ?? 0) > 0
 
-    expect(invocations2014.filter(hasLevel)).toHaveLength(30)
-    expect(invocations2014.filter(hasPact)).toHaveLength(15)
+    expect(invocations2014.filter(hasLevel)).toHaveLength(31)
+    expect(invocations2014.filter(hasPact)).toHaveLength(18)
     expect(invocations2014.filter(hasSpell)).toHaveLength(5)
     expect(invocations2014.filter((option) => !hasLevel(option) && !hasPact(option) && !hasSpell(option))).toHaveLength(12)
   })
@@ -203,8 +204,12 @@ describe('2014 魔能祈唤分级检查点', () => {
 
   it('候选按等级先决累计放宽：24 / 35 / 42 / 47 / 49 / 54', () => {
     expect([2, 5, 7, 9, 12, 15, 18].map((level) => candidatesAt(level).length)).toEqual([24, 35, 42, 47, 49, 54, 54])
-    expect(candidatesAt(18)).toEqual(INVOCATION_2014_OPTION_IDS)
-    expect(invocationIdsAt(2)).toHaveLength(24)
+    expect(candidatesAt(18)).toEqual(INVOCATION_2014_OPTION_IDS.filter(id => !rulesRepository.getOption(id)?.sourceIds.includes('tp-humblewood-tales-index')))
+    expect(invocationIdsAt(2)).toHaveLength(27)
+    const enabled = [...ALL_SOURCES, 'tp-humblewood-tales-index']
+    expect(timelineAt(7, enabled).find(c => c.id === 'warlock-2014-invocations-7')?.optionIds).toContain('invocation-2014-feral-transformation')
+    expect(timelineAt(5, enabled).find(c => c.id === 'warlock-2014-invocations-5')?.optionIds).not.toContain('invocation-2014-feral-transformation')
+    expect(timelineAt(18, enabled).find(c => c.id === 'warlock-2014-invocations-18')?.optionIds).toEqual(INVOCATION_2014_OPTION_IDS)
   })
 
   it('批次 A 起静态选项检查点默认可展开，能力提升与动态候选池不标注', () => {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { getEffectiveSpeciesFeatures } from '@/rules/origins'
+import { listCharacterFeatures } from '@/rules/multiclass-features'
+import { getBackgroundToolNames, getEffectiveSpeciesFeatures } from '@/rules/origins'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import AddItemModal from '@/components/AddItemModal.vue'
@@ -24,12 +25,14 @@ import { INCOMPLETE_CUSTOM_CONTENT, type MissingCustomRule } from '@/rules/custo
 import { listBundleEntries, type collectCharacterContent } from '@/rules/custom-content-package'
 import { useRulesRepository } from '@/hooks/useRulesRepository'
 import { getClassEntries, getClassLevel, getPrimaryClassId, getTotalLevel } from '@/rules/multiclass'
-import { getClassLevelLabel } from '@/rules/multiclass-session'
+import { getClassLevelLabel, getMulticlassProficiencyReport } from '@/rules/multiclass-session'
 import { getCantripScalingAtLevel, getClassSpellcastingProfiles } from '@/rules/spellcasting'
 import { getEquipmentWarnings } from '@/rules/equipment-state'
+import { getFloralPassiveEffects } from '@/rules/floral-passive-effects'
+import { getSubclassPassiveEffects } from '@/rules/subclass-effects'
 import { isSourceEnabled } from '@/rules/source-books'
 import { addAdventureItem, decreaseAdventureItem, increaseAdventureItem, removeAdventureItem, toggleInventoryEquipment } from '@/rules/starting-equipment'
-import { getAlwaysPreparedSpellIds, getAvailableSpells, getClassSpellSelections, getEffectiveSelectedSpellIds, getEffectiveSpellSlots, getMaximumSpellLevel, getMagicalSecretsSpellIds, getRequiredCantripCount, getRequiredSpellbookCount, getRequiredSpellCount, getSpellCandidates, getSpeciesSpellcastingProfiles, getSpellcastingConfig, groupSpellsByLevel, applyClassSpellSelections } from '@/rules/spellcasting'
+import { getAlwaysPreparedSpellIds, getAvailableSpells, getClassSpellSelections, getEffectiveSelectedSpellIds, getEffectiveSpellbookIds, getFixedSpellbookIds, getEffectiveSpellSlots, getMaximumSpellLevel, getMagicalSecretsSpellIds, getRequiredCantripCount, getRequiredSpellbookCount, getRequiredSpellCount, getSpellCandidates, getSpeciesSpellcastingProfiles, getSpellcastingConfig, groupSpellsByLevel, applyClassSpellSelections } from '@/rules/spellcasting'
 import { buildTimeline, buildTimelineForDraft } from '@/rules/timeline'
 import { useCharacterSheetEditing } from '@/views/character-builder/hooks/useCharacterSheetEditing'
 import type { AbilityKey, CharacterDraft, CharacterManualEdits, CharacterMedia, ChoiceSelection, DerivedCharacter, InventoryEntry, ManualAddedSpell, ManualFeatGrant, SpellSelections } from '@/types/character'
@@ -67,6 +70,34 @@ const emit = defineEmits<{
 /** 角色卡解析与名称一律使用草稿版本仓库（B09-02）。 */
 const repository = useRulesRepository(() => props.draft.ruleset)
 const equipmentWarnings = computed(() => getEquipmentWarnings(props.draft, repository.value))
+const subclassToolEntries = computed(() => {
+  const report = getMulticlassProficiencyReport(props.draft)
+  const entries = new Map<string, { id: string; name: string; source: string }>()
+  for (const feature of listCharacterFeatures(props.draft, repository.value)) {
+    if (!('subclassId' in feature) || !feature.toolProficiencies?.length || feature.status === 'index-only' || feature.status === 'unavailable'
+      || !isSourceEnabled(feature.sourceIds, props.draft.enabledSourceIds, repository.value)) continue
+    const subclass = repository.value.getSubclass(feature.subclassId)
+    const owner = report.sources.find(item => item.classId === subclass?.classId)
+    if (!owner) continue
+    for (const toolId of feature.toolProficiencies) {
+      const tool = repository.value.getEquipment(toolId) ?? repository.value.getOption(toolId)
+      if (!tool || !owner.toolProficiencies.includes(toolId)) continue
+      const id = `${feature.id}:${toolId}`
+      entries.set(id, { id, name: tool.name, source: `${feature.name}（${owner.className}）` })
+    }
+  }
+  return [...entries.values()]
+})
+const floralEffects = computed(() => getFloralPassiveEffects(props.draft, props.derived))
+const subclassPassiveEffects = computed(() => getSubclassPassiveEffects(props.draft, props.derived))
+const floralCheckpointId = 'subclass-feature-tp-fgd-druid-blossom-floral-form'
+const selectedFloralOption = computed(() => {
+  const checkpoint = buildTimelineForDraft(props.draft).find(item => item.id === floralCheckpointId)
+  const selections = props.draft.selections.filter(item => item.checkpointId === floralCheckpointId && !item.invalidatedAt)
+  const id = selections[0]?.optionIds[0]
+  return selections.length === 1 && selections[0]?.optionIds.length === 1 && id && checkpoint?.optionIds.includes(id)
+    ? repository.value.getOption(id) : undefined
+})
 const showMediaEditor = ref(false)
 const showAddFeatModal = ref(false)
 const configuringManualFeat = ref<ManualFeatGrant>()
@@ -165,6 +196,9 @@ const spellcastingConfig = computed(() => getSpellcastingConfig(props.draft))
  * 的草稿会与法术步骤显示不同的一份数据，准备/取消准备也写不进读取所用的那一份。
  */
 const spellScopeSelections = computed(() => getClassSpellSelections(props.draft, props.draft.classId ?? ''))
+const fixedSpellbookIds = computed(() => getFixedSpellbookIds(props.draft, props.draft.classId ?? ''))
+const effectiveSpellbookIds = computed(() => getEffectiveSpellbookIds(props.draft, props.draft.classId ?? ''))
+const fixedExtraSpellbookCount = computed(() => fixedSpellbookIds.value.filter(id => !spellScopeSelections.value.spellbookSpellIds.includes(id)).length)
 const speciesSpellcastingProfiles = computed(() => getSpeciesSpellcastingProfiles(props.draft, props.derived))
 const spellSlots = computed(() => getEffectiveSpellSlots(props.draft))
 const editableSpellSlots = computed(() => Array.from({ length: 9 }, (_, index) => ({
@@ -222,7 +256,7 @@ const existingSpellIds = computed(() => [...new Set([
   ...spellScopeSelections.value.cantripIds,
   ...spellScopeSelections.value.knownSpellIds,
   ...spellScopeSelections.value.preparedSpellIds,
-  ...spellScopeSelections.value.spellbookSpellIds,
+  ...effectiveSpellbookIds.value,
   ...getMagicalSecretsSpellIds(props.draft),
   ...getAlwaysPreparedSpellIds(props.draft),
   ...editing.manual.value.addedSpells.map((item) => item.spellId),
@@ -230,7 +264,7 @@ const existingSpellIds = computed(() => [...new Set([
 const showManualSpellModal = ref(false)
 const spellbookSpells = computed(() => {
   if (spellcastingConfig.value?.mode !== 'spellbook') return []
-  return spellScopeSelections.value.spellbookSpellIds
+  return effectiveSpellbookIds.value
     .filter((id) => !manualSpellIds.value.has(id))
     .map((id) => repository.value.getSpell(id))
     .filter((spell): spell is SpellRule => Boolean(spell))
@@ -316,6 +350,7 @@ const canPrepareMore = computed(() => spellScopeSelections.value.preparedSpellId
 function togglePrepare(id: string): void {
   if (!canTogglePrepared.value) return
   const current = spellScopeSelections.value.preparedSpellIds
+  if (!current.includes(id) && spellcastingConfig.value?.mode === 'spellbook' && !effectiveSpellbookIds.value.includes(id)) return
   const next = current.includes(id)
     ? current.filter((spellId) => spellId !== id)
     : canPrepareMore.value
@@ -332,6 +367,7 @@ function togglePrepare(id: string): void {
 const showTranscribeModal = ref(false)
 const transcribePreselectId = ref<string>()
 function openTranscribe(spellId?: string): void {
+  if (spellId && effectiveSpellbookIds.value.includes(spellId)) return
   transcribePreselectId.value = spellId
   showTranscribeModal.value = true
 }
@@ -362,7 +398,7 @@ function isAlsoNormallyAcquired(spellId: string): boolean {
   return spellScopeSelections.value.cantripIds.includes(spellId)
     || spellScopeSelections.value.knownSpellIds.includes(spellId)
     || spellScopeSelections.value.preparedSpellIds.includes(spellId)
-    || spellScopeSelections.value.spellbookSpellIds.includes(spellId)
+    || effectiveSpellbookIds.value.includes(spellId)
     || getMagicalSecretsSpellIds(props.draft).includes(spellId)
     || getAlwaysPreparedSpellIds(props.draft).includes(spellId)
 }
@@ -388,6 +424,7 @@ const selectedOptionEntries = computed(() => {
     expandedLabel: string
   }[] = []
   for (const checkpointId of choiceCheckpointIds) {
+    if (checkpointId === floralCheckpointId) continue
     if (!timeline.some((item) => item.id === checkpointId)) continue
     const selection = draft.selections.find((item) => item.checkpointId === checkpointId && !item.invalidatedAt)
     const repository = getRulesRepository(draft.ruleset)
@@ -532,7 +569,7 @@ const classInfo = computed(() => {
   if (!classRule) return undefined
   // 角色卡只展示**该职业自己的等级**已解锁的特性（更高等级的特性不显示）。
   const classLevel = getClassLevel(props.draft, classId) || props.draft.targetLevel
-  const features = (classRule.features ?? [])
+  const features = listCharacterFeatures(props.draft).filter((f): f is ClassFeature => 'classId' in f && f.classId === classRule.id)
     .filter((feature) => feature.level <= classLevel)
   return { classRule, features }
 })
@@ -550,7 +587,7 @@ const classInfos = computed(() => {
       classRule,
       subclass,
       isPrimary: entry.classId === getPrimaryClassId(props.draft),
-      features: (classRule.features ?? []).filter((feature) => feature.level <= entry.level),
+      features: listCharacterFeatures(props.draft).filter((f): f is ClassFeature => 'classId' in f && f.classId === classRule.id).filter((feature) => feature.level <= entry.level),
       subclassFeatures: (subclass?.features ?? []).filter((feature) => feature.level <= entry.level),
     }]
   })
@@ -713,7 +750,7 @@ const backgroundInfo = computed(() => {
   if (!background) return undefined
   const ownerId = background.parentBackgroundId ?? backgroundId
   const features = getRulesRepository(props.draft.ruleset).getBackgroundFeatures(ownerId)
-  return { background, features }
+  return { background, features, tools: getBackgroundToolNames(props.draft, repository.value) }
 })
 /**
  * 存在失效选择或未完成的时间线检查点时，角色卡标记为"待补全"。
@@ -858,6 +895,23 @@ function handleDocumentExport(format: 'pdf' | 'xlsx', confirmed = false): void {
         <h3>被动察觉</h3>
         <div><EditableStatTile label="被动察觉" :value="derived.passivePerception.value" :edit-mode="editing.editMode.value" :details="sourceDetails(derived.passivePerception.sources)" @commit="editing.commitDerived('passivePerception', $event)" /></div>
       </section>
+      <section v-if="floralEffects.length || selectedFloralOption" class="character-sheet__subclass-features" aria-label="花型与感知">
+        <header class="character-sheet__subclass-features-header"><h3>花型与感知</h3></header>
+        <ListShell>
+          <ExpandableOptionCard v-for="effect in floralEffects" :key="effect.id" :title="effect.name" :description="effect.description" />
+          <ExpandableOptionCard v-if="selectedFloralOption" :title="`当前花型 · ${selectedFloralOption.name}`" :description="selectedFloralOption.description" />
+        </ListShell>
+      </section>
+      <section v-if="subclassToolEntries.length" class="character-sheet__subclass-features" aria-label="职业工具熟练">
+        <header class="character-sheet__subclass-features-header"><h3>职业工具熟练</h3></header>
+        <p v-for="entry in subclassToolEntries" :key="entry.id">{{ entry.name }} · {{ entry.source }}</p>
+      </section>
+      <section v-if="subclassPassiveEffects.length" class="character-sheet__subclass-features" aria-label="子职常驻效果">
+        <header class="character-sheet__subclass-features-header"><h3>子职常驻效果</h3></header>
+        <ListShell>
+          <ExpandableOptionCard v-for="effect in subclassPassiveEffects" :key="effect.id" :title="effect.name" :description="effect.description" />
+        </ListShell>
+      </section>
       <!-- 职业特性（MC-E03）：兼职时按职业分区，每个职业只显示**该职业等级**已解锁的特性 -->
       <section v-if="classInfos.length">
         <section
@@ -960,6 +1014,7 @@ function handleDocumentExport(format: 'pdf' | 'xlsx', confirmed = false): void {
           <header class="character-sheet__subclass-features-header">
             <h3>背景特性 · {{ backgroundInfo.background.name }}</h3>
           </header>
+          <p v-if="backgroundInfo.tools.length">背景工具熟练 · {{ backgroundInfo.tools.join('、') }}</p>
           <ListShell>
             <ExpandableOptionCard
               v-for="feature in backgroundInfo.features"
@@ -1181,7 +1236,7 @@ function handleDocumentExport(format: 'pdf' | 'xlsx', confirmed = false): void {
         </section>
         <section v-if="spellbookSpells.length" class="character-sheet__spell-section">
           <div class="character-sheet__spell-section-header">
-            <h4>法术书 · {{ normalSpellbookCount }} / {{ requiredSpellbookCount }}{{ spellScopeSelections.transcribedSpellIds.length ? `（抄录 ${spellScopeSelections.transcribedSpellIds.length}）` : '' }}{{ spellbookExtraIds.length ? `（子职额外 ${spellbookExtraIds.length}）` : '' }}</h4>
+            <h4>法术书 · {{ normalSpellbookCount }} / {{ requiredSpellbookCount }}{{ spellScopeSelections.transcribedSpellIds.length ? `（抄录 ${spellScopeSelections.transcribedSpellIds.length}）` : '' }}{{ spellbookExtraIds.length ? `（子职额外 ${spellbookExtraIds.length}）` : '' }}{{ fixedExtraSpellbookCount ? `（固定额外入书 ${fixedExtraSpellbookCount}）` : '' }}</h4>
             <button v-if="spellcastingConfig?.mode === 'spellbook'" type="button" class="character-sheet__spell-action" aria-label="抄录法术书" @click="openTranscribe()">抄录法术</button>
           </div>
           <ListShell>
@@ -1197,6 +1252,7 @@ function handleDocumentExport(format: 'pdf' | 'xlsx', confirmed = false): void {
                 <template #suffix>
                   <em v-if="isPreparedSpell(spell.id)" class="character-sheet__spell-badge">已准备</em>
                   <em v-if="isTranscribedSpell(spell.id)" class="character-sheet__spell-badge">抄录</em>
+                  <em v-if="fixedSpellbookIds.includes(spell.id)" class="character-sheet__spell-badge">固定入书</em>
                   <em class="character-sheet__spell-badge">在书中</em>
                 </template>
                 <template v-if="spell.description" #expanded>
@@ -1312,7 +1368,7 @@ function handleDocumentExport(format: 'pdf' | 'xlsx', confirmed = false): void {
     />
     <AddManualFeatModal :open="showAddFeatModal" :draft="draft" @close="showAddFeatModal = false" @add="addManualFeat" />
     <ManualFeatConfigModal :open="Boolean(configuringManualFeat)" :draft="draft" :grant="configuringManualFeat" @close="configuringManualFeat = undefined" @select="saveManualFeatSelection" />
-    <AddItemModal :open="showAddItemModal" :enabled-source-ids="draft.enabledSourceIds" :ruleset="draft.ruleset" @close="showAddItemModal = false" @add="handleAddItem" />
+    <AddItemModal :draft="draft" :open="showAddItemModal" :enabled-source-ids="draft.enabledSourceIds" :ruleset="draft.ruleset" @close="showAddItemModal = false" @add="handleAddItem" />
     <AdjustItemModal
       v-if="adjustEntry"
       :open="showAdjustItemModal"

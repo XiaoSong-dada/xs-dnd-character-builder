@@ -2,6 +2,8 @@ import { computed, type Ref } from 'vue'
 
 import {
   getAvailableSpells,
+  getEffectiveSpellbookIds,
+  getFixedSpellbookIds,
   getRequiredCantripCount,
   getRequiredSpellbookCount,
   getRequiredSpellCount,
@@ -27,6 +29,8 @@ export interface SpellcastingTaskScope {
   readonly requiredSpellCount: number
   readonly requiredSpellbookCount: number
   readonly selectedSpellIds: readonly string[]
+  readonly fixedSpellbookIds: readonly string[]
+  readonly effectiveSpellbookIds: readonly string[]
   readonly spellbookExtraIds: readonly string[]
   readonly spellbookReservedIds: readonly string[]
   readonly spellbookExtraAllowance: number
@@ -65,6 +69,8 @@ export function useSpellcastingStepFlow(
     const requiredSpellCount = getRequiredSpellCount(draft.value, config, scope)
     const requiredSpellbookCount = getRequiredSpellbookCount(draft.value, config, scope)
     const selectedSpellIds = getSelectedSpellIds(draft.value, config, scope)
+    const fixedSpellbookIds = getFixedSpellbookIds(draft.value, scope.classId)
+    const effectiveSpellbookIds = getEffectiveSpellbookIds(draft.value, scope.classId)
     const spellbookExtraIds = selections.spellbookExtraSpellIds ?? []
     const spellbookReservedIds = [...new Set([
       ...(selections.spellbookReservedSpellIds ?? []),
@@ -81,12 +87,12 @@ export function useSpellcastingStepFlow(
     const invalidCantripCount = selections.cantripIds.filter((id) => !isCantrip(id)).length
     const invalidSpellbookCount = selections.spellbookSpellIds.filter((id) => !isLeveled(id)).length
     const invalidSelectedCount = selectedSpellIds.filter((id) =>
-      !isLeveled(id) || (config.mode === 'spellbook' && !selections.spellbookSpellIds.includes(id))).length
+      !isLeveled(id) || (config.mode === 'spellbook' && !effectiveSpellbookIds.includes(id))).length
     const invalidSpellSelectionCount = new Set([
       ...selections.cantripIds.filter((id) => !isCantrip(id)),
       ...selections.spellbookSpellIds.filter((id) => !isLeveled(id)),
       ...selectedSpellIds.filter((id) => !isLeveled(id)
-        || (config.mode === 'spellbook' && !selections.spellbookSpellIds.includes(id))),
+        || (config.mode === 'spellbook' && !effectiveSpellbookIds.includes(id))),
     ]).size
 
     const cantripsComplete = selections.cantripIds.length === requiredCantripCount
@@ -95,7 +101,7 @@ export function useSpellcastingStepFlow(
       && selections.spellbookSpellIds.every((id) => availableIds.has(id))
     const spellsComplete = selectedSpellIds.length === requiredSpellCount
       && selectedSpellIds.every((id) => availableIds.has(id))
-      && (config.mode !== 'spellbook' || selectedSpellIds.every((id) => selections.spellbookSpellIds.includes(id)))
+      && (config.mode !== 'spellbook' || selectedSpellIds.every((id) => effectiveSpellbookIds.includes(id)))
 
     const scopePrefix = scope.classId ? `${scope.classId}:` : ''
     const tasks: SelectionTask[] = []
@@ -136,6 +142,8 @@ export function useSpellcastingStepFlow(
       requiredSpellCount,
       requiredSpellbookCount,
       selectedSpellIds,
+      fixedSpellbookIds,
+      effectiveSpellbookIds,
       spellbookExtraIds,
       spellbookReservedIds,
       spellbookExtraAllowance,

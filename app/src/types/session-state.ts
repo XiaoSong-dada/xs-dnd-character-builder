@@ -61,6 +61,15 @@ export interface SessionRestSnapshot {
   readonly debuffs: readonly string[]
   readonly hitDice?: HitDicePool
   readonly resourceUsage?: Readonly<Record<string, number>>
+  /** 本次休息对丰收阶段选择的修改；before 缺省表示休息前未选择。 */
+  readonly harvestPhaseChange?: { readonly before?: string; readonly after: string }
+  /** 本次休息对人格面具收藏与佩戴选择的修改。 */
+  readonly personaMaskChange?: {
+    readonly beforeOwned: readonly string[]
+    readonly afterOwned: readonly string[]
+    readonly beforeWorn: readonly string[]
+    readonly afterWorn: readonly string[]
+  }
   readonly at: string
 }
 

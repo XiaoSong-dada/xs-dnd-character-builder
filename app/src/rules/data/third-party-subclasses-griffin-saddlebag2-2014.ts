@@ -1,6 +1,7 @@
+import { pool } from '@/rules/data/partner-class-builder'
 import type { SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types/rules'
 
-/** G3-I2：《狮鹫的鞍中珍宝Ⅱ》(The Griffin's Saddlebag Book 2) 第三方子职（2014 口径）。仅登记选择与展示所需元数据与原创中文摘要，效果不进入自动计算。 */
+/** G3-I2：《狮鹫的鞍中珍宝Ⅱ》(The Griffin's Saddlebag Book 2) 第三方子职（2014 口径）。已登记明确的常备、熟练与可消耗资源，目标及环境条件按说明手动处理。 */
 
 const GRIFFIN = ['tp-griffin-saddlebag2-index'] as const
 
@@ -229,6 +230,39 @@ const seeds: readonly SubclassSeed[] = [
   },
 ]
 
+const short = { resource: pool('short-rest', 1) }
+const long = { resource: pool('long-rest', 1) }
+const spells = (ids: string) => ids.split(' ').map(id => 'spell-2014-' + id)
+// §5127—5136、5138—5139。按使用者休息恢复的次数，与受益目标自己的冷却分开。
+const wisdom = { resource: { recovery: 'long-rest' as const, maxFromAbility: { ability: 'wis' as const, minimum: 1 } } }
+const effects: Readonly<Record<string, Partial<SubclassFeature>>> = {
+  'mercantile/money-talks': { resource: { recovery: 'long-rest', maxFromAbility: { ability: 'cha', minimum: 1 } } },
+  'curse-drinker/bonus-proficiency': { fixedSkillProficiencies: ['skill-arcana'] },
+  'curse-drinker/arcane-conduit': long,
+  'dragon/heart-of-a-dragon': long,
+  'steel-falcon/launch': { resource: pool('short-rest', l => l >= 15 ? 5 : l >= 7 ? 4 : 3) },
+  'steel-falcon/improved-launch': short,
+  'wraith/ghost-walker': wisdom,
+  'wraith/sight-beyond-sight': long,
+  'skyroc/whispers-of-knowledge': wisdom,
+  'skyroc/hurricane': short,
+  'butcher-doctor/medic': { skillExpertise: ['skill-medicine'] },
+  'butcher-doctor/bloodbound': long,
+  'festus/bonus-proficiencies': { armorTraining: ['heavy'], weaponTraining: { categories: ['martial'] } },
+  'festus/table-turner': wisdom,
+  'festus/strong-stomach': long,
+  'festus/invigorating-feast': long,
+  'many-headed/eldritch-heads': { resource: { recovery: 'long-rest', usesProficiencyBonus: true } },
+  'many-headed/eldritch-frenzy': long,
+  'infernal/incinerating-wrath': { resource: { ...pool('special', 2), note: '每次狂暴单独恢复，进入新狂暴时手动重置。' } },
+}
+const prepared: Readonly<Record<string, NonNullable<SubclassRule['alwaysPreparedSpellIdsByLevel']>>> = {
+  'curse-drinker': { 3: spells('bane detect-magic'), 5: spells('nystul-s-magic-aura hold-person'), 9: spells('dispel-magic slow'), 13: spells('dimension-door otiluke-s-resilient-sphere'), 17: spells('dominate-person scrying') },
+  'desert-soul': { 6: spells('mirror-image') },
+  skyroc: { 3: spells('feather-fall'), 5: spells('gust-of-wind'), 9: spells('lightning-bolt'), 13: spells('ice-storm'), 17: spells('legend-lore') },
+  festus: { 1: spells('goodberry purify-food-and-drink'), 3: spells('heat-metal protection-from-poison'), 5: spells('create-food-and-water stinking-cloud'), 7: spells('blight control-water'), 9: spells('cloudkill contagion') },
+}
+
 export const griffinSaddlebag2Subclasses2014: readonly SubclassRule[] = seeds.map((seed) => {
   const id = `subclass-2014-tp-gsb2-${seed.classSlug}-${seed.slug}`
   const features: readonly SubclassFeature[] = seed.features.map((feature) => ({
@@ -240,6 +274,7 @@ export const griffinSaddlebag2Subclasses2014: readonly SubclassRule[] = seeds.ma
     summary: feature.summary,
     description: feature.description,
     kind: feature.kind,
+    ...effects[seed.slug + '/' + feature.slug],
     status: 'selectable',
     sourceIds: GRIFFIN,
   }))
@@ -254,6 +289,8 @@ export const griffinSaddlebag2Subclasses2014: readonly SubclassRule[] = seeds.ma
     status: 'selectable',
     availability: 'player',
     sourceIds: GRIFFIN,
+    alwaysPreparedSpellIdsByLevel: prepared[seed.slug],
+    spellbookSpellIds: seed.slug === 'many-headed' ? spells('entangle magic-missile scorching-ray see-invisibility blink nondetection arcane-eye evard-s-black-tentacles mislead rary-s-telepathic-bond') : undefined,
     features,
   }
 })

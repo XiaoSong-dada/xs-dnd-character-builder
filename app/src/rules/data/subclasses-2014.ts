@@ -1,17 +1,22 @@
+import { illriggerPacts } from '@/rules/data/illrigger-2014'
+import { bloodHunterOrders } from '@/rules/data/blood-hunter-2014'
 import type { RuleOption, SpellcastingConfig, SubclassRule } from '@/types/rules'
 import { getSubclassFeatures2014 } from '@/rules/data/subclass-features-2014'
-import { obojimaSubclasses2014 } from '@/rules/data/third-party-subclasses-obojima-2014'
-import { ebonTidesSubclasses2014 } from '@/rules/data/third-party-subclasses-ebon-tides-2014'
+import { lingeringEffectOptions2014, obojimaSubclasses2014 } from '@/rules/data/third-party-subclasses-obojima-2014'
+import { ebonTidesShadowBindOptions2014, ebonTidesSubclasses2014 } from '@/rules/data/third-party-subclasses-ebon-tides-2014'
 import { grimHollowSubclasses2014 } from '@/rules/data/third-party-subclasses-grim-hollow-2014'
 import { taldoreiSubclasses2014 } from '@/rules/data/third-party-subclasses-taldorei-2014'
 import { griffinSaddlebag2Subclasses2014 } from '@/rules/data/third-party-subclasses-griffin-saddlebag2-2014'
 import { humblewoodSubclasses2014 } from '@/rules/data/third-party-subclasses-humblewood-2014'
+import { amonkhetSubclasses2014 } from '@/rules/data/subclasses-amonkhet-2014'
 import { THIRD_CASTER_SPELL_SLOTS, thirdCasterMaximumSpellLevels } from '@/rules/data/spell-slots-2014'
 import { spells2014 } from '@/rules/data/spells-2014'
 
 type SubclassEntry = readonly [slug: string, name: string, englishName: string, sourceId: string, availability?: 'dm-only']
 
 const sourceTitles: Readonly<Record<string, string>> = {
+  'tp-blood-hunter-index': '血猎手',
+  'tp-illrigger-index': '邪狱使',
   'phb-2014-index': '《玩家手册》(2014)',
   'dmg-2014-index': '《地下城主指南》(2014)',
   'scag-2015-index': '《剑湾冒险者指南》',
@@ -26,6 +31,7 @@ const sourceTitles: Readonly<Record<string, string>> = {
   'tp-obojima-index': '《胧忆岛》(第三方)',
   'tp-ebon-tides-index': '《黯潮之书》(第三方)',
   'tp-taldorei-index': '《塔尔多雷》(第三方)',
+  'tp-planshift-index': '《异界传送：阿芒凯》(第三方)',
   'tp-griffin-saddlebag2-index': '《狮鹫的鞍中珍宝Ⅱ》(第三方)',
   'tp-grim-hollow-index': '《鬼魅幽谷》(第三方)',
   'tp-humblewood-index': '《谦卑林》(第三方)',
@@ -564,6 +570,7 @@ const coreSubclasses2014: readonly SubclassRule[] = Object.entries(entriesByClas
  * 第三方条目的 `sourceIds` 指向默认关闭的第三方来源，界面上需显式开启后才进入候选。
  */
 export const subclasses2014: readonly SubclassRule[] = [
+  ...bloodHunterOrders, ...illriggerPacts,
   ...coreSubclasses2014,
   ...obojimaSubclasses2014,
   ...ebonTidesSubclasses2014,
@@ -571,16 +578,17 @@ export const subclasses2014: readonly SubclassRule[] = [
   ...taldoreiSubclasses2014,
   ...griffinSaddlebag2Subclasses2014,
   ...humblewoodSubclasses2014,
+  ...amonkhetSubclasses2014,
 ]
 
-export const subclassOptions2014: readonly RuleOption[] = subclasses2014.map((subclass) => ({
+export const subclassOptions2014: readonly RuleOption[] = [...subclasses2014.map((subclass) => ({
   id: subclass.id,
   name: subclass.name,
   englishName: subclass.englishName,
   description: `${subclass.englishName} · ${sourceTitles[subclass.sourceIds[0] ?? ''] ?? '2014 扩展资料'} · ${subclass.summary}`,
   status: subclass.status,
   sourceIds: subclass.sourceIds,
-}))
+})), ...lingeringEffectOptions2014, ...ebonTidesShadowBindOptions2014]
 
 export function getPlayerSubclassIds2014(classId: string): readonly string[] {
   return subclasses2014

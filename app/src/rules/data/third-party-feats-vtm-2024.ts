@@ -13,8 +13,8 @@ import type { FeatCategory, FeatRule } from '@/types/rules'
  *   与 `第三方_吸血鬼：避世潜藏_专长_传奇恩惠专长.md`，`detail` 为原创中文转述，未回译；
  * - 同书 5 条起源专长（康健／夜行／受护／薄血／博学）已由 `third-party-feats-g3-2024.ts` 登记，
  *   本文件不重复登记；
- * - 原书前置「血族职业」在本项目无对应职业条目，`FeatPrerequisite` 亦无职业字段，
- *   故职业前置只能写进 `detail` 首句，仅等级前置落到 `prerequisite.minimumLevel`；
+ * - 原书前置「血族职业」由 getFeatEligibility 检查，兼顾兼职与薄血例外。
+ *   等级前置按 `prerequisite.minimumLevel` 处理。
  * - 血律研习四阶（研习／高等／卓越／至高）按资料逐条登记，高阶条目以
  *   `prerequisite.requiredFeatIds` 表达「须先获得较低阶血律研习专长」，
  *   并以 `repeatable: true` 表达原书「复选」；

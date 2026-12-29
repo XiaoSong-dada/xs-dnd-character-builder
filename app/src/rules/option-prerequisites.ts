@@ -1,4 +1,6 @@
 import { getClassLevel } from '@/rules/multiclass'
+import { personaWornOptions } from '@/rules/data/persona-masks-2024'
+import { getValidPersonaOwnedIds } from '@/rules/persona-mask-selection'
 import { getAvailableSpells, getRequiredCantripCount, getSpellcastingScope } from '@/rules/spellcasting'
 import type { CharacterDraft } from '@/types/character'
 import type { RuleOption, RulesRepository } from '@/types/rules'
@@ -104,7 +106,9 @@ export function getOptionPrerequisiteFailures(
   }
 
   if (option.requiredOptionIds?.length) {
-    const activeOptionIds = getActiveOptionIds(draft)
+    const activeOptionIds = personaWornOptions.some(mask => mask.id === option.id)
+      ? new Set(getValidPersonaOwnedIds(draft))
+      : getActiveOptionIds(draft)
     const missing = option.requiredOptionIds.filter((id) => !activeOptionIds.has(id))
     if (missing.length > 0) {
       const names = missing.map((id) => repository.getOption(id)?.name ?? id).join('、')

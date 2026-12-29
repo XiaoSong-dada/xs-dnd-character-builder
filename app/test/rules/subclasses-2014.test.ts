@@ -24,7 +24,9 @@ const expectedCounts: Readonly<Record<string, number>> = {
  * G3-I2 起第三方子职并入 `subclasses2014`（ID 含 `-tp-`）。
  * 既有「已核验的官方数目」断言只统计核心条目，第三方条目按覆盖度下界断言，避免锁死总数。
  */
-const isThirdParty = (id: string): boolean => id.includes('-tp-')
+const isThirdParty = (id: string): boolean => id.includes('-tp-') || Boolean(rulesRepository.getSubclass(id)?.sourceIds.some(
+  sourceId => rulesRepository.sources.some(source => source.id === sourceId && source.contentKind === 'third-party'),
+))
 const coreSubclasses = subclasses2014.filter((subclass) => !isThirdParty(subclass.id))
 const thirdPartySubclasses = subclasses2014.filter((subclass) => isThirdParty(subclass.id))
 
@@ -34,7 +36,23 @@ describe('2014 subclass catalog', () => {
     expect(subclasses2014).toHaveLength(118 + thirdPartySubclasses.length)
     expect(thirdPartySubclasses.length).toBeGreaterThanOrEqual(11)
     expect(new Set(subclasses2014.map((subclass) => subclass.id)).size).toBe(subclasses2014.length)
-    expect(subclassOptions2014).toHaveLength(subclasses2014.length)
+    const subclassIds = subclasses2014.map(subclass => subclass.id)
+    const restChoiceIds = [
+      ...['blinded', 'charmed', 'exhaustion', 'frightened', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned']
+        .map(status => `tp-obojima-barbarian-brewed-lingering-effects-${status}`),
+      ...['step', 'cover', 'cold'].map(effect => `tp-ebt-rogue-shadowbound-shadow-bind-${effect}`),
+    ]
+    const optionIds = subclassOptions2014.map(option => option.id)
+    expect(optionIds).toHaveLength(subclasses2014.length + 13)
+    expect(new Set(optionIds).size).toBe(optionIds.length)
+    expect([...optionIds].sort()).toEqual([...subclassIds, ...restChoiceIds].sort())
+    for (const id of restChoiceIds) {
+      expect(rulesRepository.getOption(id)).toMatchObject({
+        id,
+        status: 'selectable',
+        sourceIds: [id.startsWith('tp-obojima-') ? 'tp-obojima-index' : 'tp-ebon-tides-index'],
+      })
+    }
     expect(subclasses2014.every((subclass) =>
       subclass.name.length > 0
       && subclass.englishName.length > 0
@@ -63,7 +81,7 @@ describe('2014 subclass catalog', () => {
       expect(coreSubclasses.filter((subclass) => subclass.classId === classId)).toHaveLength(expectedCount)
     }
     // 第三方条目同样必须挂到已支持职业上
-    const supportedClassIds = new Set(Object.keys(expectedCounts))
+    const supportedClassIds = new Set(rulesRepository.classes.map(item => item.id))
     for (const subclass of thirdPartySubclasses) {
       expect(supportedClassIds.has(subclass.classId), subclass.id).toBe(true)
       expect(subclass.selectionLevel, subclass.id).toBeGreaterThanOrEqual(1)

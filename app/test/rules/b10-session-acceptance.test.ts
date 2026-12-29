@@ -91,6 +91,13 @@ describe('B10-05 跑团资源结算整体验收', () => {
     }
   })
 
+  it('苏生师技艺的智力调整值为零时无次数，正值不设额外保底', () => {
+    const draft = draftFor('class-2024-efa-artificer', 'subclass-2024-rthw-efa-artificer-reanimator', 3)
+    const skill = (int: number) => listSessionResources(draft, { ...MODIFIERS, int }).find(r => r.name === '苏生师技艺')
+    expect(skill(0)).toBeUndefined()
+    expect(skill(2)?.max).toBe(2)
+  })
+
   it('已登记结算数据的职业／子职特性都进入资源或免费施法列表', () => {
     const repository = getRulesRepository('5e-2024')
     const assertSettled = (ownerId: string, subclassId: string | undefined, features: readonly { id: string; level?: number; resource?: { readonly maxByLevel?: readonly number[] }; dicePool?: { recovery?: string }; grantedSpells?: readonly { freeCastings?: number; freeCastingsFrom?: unknown }[] }[]) => {
@@ -110,7 +117,8 @@ describe('B10-05 跑团资源结算整体验收', () => {
           : [{ value: 1, level: 20 }]
         for (const { level } of levels) {
           const draft = draftFor(ownerId, subclassId, level)
-          const settled = listSessionResources(draft, MODIFIERS)
+          // 正式版惑控师、苏生师的次数等于智力调整值，没有保底值。用正值验证挂载。
+          const settled = listSessionResources(draft, { ...MODIFIERS, int: 2 })
           const found = settled.some((item) => item.id === feature.id || item.id.startsWith(`${feature.id}:`))
           expect(found, `${ownerId}:${feature.id}@${level}`).toBe(true)
         }

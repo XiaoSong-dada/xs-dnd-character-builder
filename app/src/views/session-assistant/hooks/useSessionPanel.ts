@@ -2,6 +2,14 @@ import { computed, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { deriveCharacter } from '@/rules/derive'
+import { personaOwnedOptions as allPersonaOwnedOptions, personaWornOptions as allPersonaWornOptions } from '@/rules/data/persona-masks-2024'
+import { applyPersonaWornIds, getPersonaBardLevel, getValidPersonaOwnedIds, getValidPersonaWornIds } from '@/rules/persona-mask-selection'
+import { changePersonaForLongRest, restorePersonaAfterRest } from '@/rules/persona-session'
+import { getHarvestPhaseId, getHarvestPhaseOptions } from '@/rules/harvest-phase'
+import { changeHarvestForRest, restoreEternalWheel as applyEternalWheelRecovery, undoHarvestRest, useBountifulHarvest as applyBountifulHarvest } from '@/rules/harvest-session'
+import type { HarvestSessionChange } from '@/rules/harvest-session'
+import { applyPaidResourceRecovery, getPaidRecoveryOptions } from '@/rules/paid-resource-recovery'
+import type { PaidRecoveryOption } from '@/rules/paid-resource-recovery'
 import { getClassLevelLabel, getHitDiceFaces } from '@/rules/multiclass-session'
 import { getRulesRepository } from '@/rules/repositories'
 import { applyClassSpellSelections, getClassSpellSelections, getEffectiveSpellSlots, getRequiredSpellCount, getSpellCandidates, getSpellcastingConfig, getUnpreparedManualSpellIds, getClassSpellcastingProfiles, groupSpellsByLevel } from '@/rules/spellcasting'
@@ -24,7 +32,7 @@ import {
   toggleDebuff,
   undoHitDiceSpend,
 } from '@/rules/session-state'
-import { applyResourceChange, applyRestRecovery, getResourceUsed, getShortRestExhaustionReduction, listSessionResources } from '@/rules/session-resources'
+import { applyResourceChange, applyRestRecovery, clearsExhaustionOnLongRest, getResourceUsed, getShortRestExhaustionReduction, listSessionResources } from '@/rules/session-resources'
 import { SessionStateStorageService } from '@/services/session-state-storage'
 import { useCharacterDraftsStore } from '@/stores/character-drafts'
 import type { CharacterDraft } from '@/types/character'
@@ -44,7 +52,6 @@ export function useSessionPanel(draft: Ref<CharacterDraft>) {
   const classLabel = computed(() => getClassLevelLabel(draft.value, repository.value))
   const spellcastingConfig = computed(() => getSpellcastingConfig(draft.value))
   const spellSlots = computed(() => getEffectiveSpellSlots(draft.value))
-  const pactSlotLevels = computed(() => spellSlots.value.filter((slot) => slot.pact).map((slot) => slot.level))
   /** 2024 角色追踪生命骰池（总数＝职业等级）；2014 保持既有行为不追踪。 */
   const tracksHitDice = computed(() => draft.value.ruleset === '5e-2024')
   const classHitDie = computed(() => draft.value.classId
@@ -281,6 +288,26 @@ export function useSessionPanel(draft: Ref<CharacterDraft>) {
   const classSpellcastingProfiles = computed(() => getClassSpellcastingProfiles(draft.value))
   /** 已登记的职业、种族及免费施法资源，按草稿规则集解析。 */
   const sessionResources = computed(() => listSessionResources(draft.value, derived.value.modifiers))
+  const harvestPhaseOptions = computed(() => getHarvestPhaseOptions(draft.value))
+  const harvestPhaseId = computed(() => getHarvestPhaseId(draft.value))
+  const canUseBountifulHarvest = computed(() => harvestPhaseOptions.value.length > 0
+    && resourceViews.value.some(resource => (resource.id === 'cleric-2024-class-channel-divinity'
+      || resource.id === 'paladin-2024-class-channel-divinity' && resource.sharedSources?.includes('牧师'))
+      && resource.remaining > 0))
+  const eternalWheelSlotOptions = computed(() => {
+    const state = ensureState()
+    return [7, 8, 9].filter(level => applyEternalWheelRecovery(draft.value, state, level, state.updatedAt) !== undefined)
+  })
+  const personaOwnedIds = computed(() => getValidPersonaOwnedIds(draft.value))
+  const personaOwnedOptions = computed(() => allPersonaOwnedOptions.filter(option => personaOwnedIds.value.includes(option.id)))
+  const personaWornOptions = computed(() => allPersonaWornOptions.filter(option => option.requiredOptionIds?.every(id => personaOwnedIds.value.includes(id))))
+  const personaWornIds = computed(() => getValidPersonaWornIds(draft.value))
+  const personaWornLimit = computed(() => {
+    const level = getPersonaBardLevel(draft.value)
+    return personaOwnedIds.value.length === 0 ? 0 : level >= 14 ? 2 : 1
+  })
+  const personaReplacementOptions = computed(() => personaOwnedIds.value.length === 0 ? []
+    : allPersonaOwnedOptions.filter(option => !personaOwnedIds.value.includes(option.id)))
   const heroicInspirationCount = computed(() => getHeroicInspirationCount(ensureState()))
 
   function changeHeroicInspiration(delta: 1 | -1): void {
@@ -304,20 +331,116 @@ export function useSessionPanel(draft: Ref<CharacterDraft>) {
     persist(result.state)
   }
 
-  function shortRest(): void {
-    const rested = applyShortRest(ensureState(), pactSlotLevels.value, maxHp.value, {
-      ruleset: draft.value.ruleset,
-      exhaustionReduction: getShortRestExhaustionReduction(draft.value),
+  function calculateRest(current: CharacterDraft, state: SessionState, timing: 'short-rest' | 'long-rest'): SessionState {
+    const calculated = deriveCharacter(current)
+    const hp = calculated.hitPoints.value
+    const resources = listSessionResources(current, calculated.modifiers)
+    const depleted = resources.some(resource => resource.id === 'kindred-2024-class-blood'
+      && getResourceUsed(state, resource.id) >= resource.max)
+    if (timing === 'long-rest' && !depleted) {
+      const rested = applyLongRest(state, hp, { ruleset: current.ruleset, clearExhaustion: clearsExhaustionOnLongRest(current) })
+      return applyRestRecovery(rested, resources, 'long-rest')
+    }
+    const pactLevels = getEffectiveSpellSlots(current).filter(slot => slot.pact).map(slot => slot.level)
+    const rested = applyShortRest(state, pactLevels, hp, {
+      ruleset: current.ruleset,
+      exhaustionReduction: getShortRestExhaustionReduction(current),
     })
-    persist(applyRestRecovery(rested, sessionResources.value, 'short-rest'))
+    const peak = current.classId === 'class-2024-pugilist' && current.targetLevel === 20
+      && current.enabledSourceIds.includes('source-2024-tp-pugilist') && !current.multiclass?.classes.some(c => c.classId !== current.classId)
+    return applyRestRecovery(peak ? { ...rested, currentHp: Math.min(hp, rested.currentHp + 40) } : rested, resources, 'short-rest')
   }
 
-  function longRest(): void {
-    const rested = applyLongRest(ensureState(), maxHp.value, { ruleset: draft.value.ruleset })
-    persist(applyRestRecovery(rested, sessionResources.value, 'long-rest'))
+  function commitHarvestAction(update: (current: CharacterDraft, state: SessionState) => HarvestSessionChange | undefined, error: string): boolean {
+    const success = store.commitSessionAndSelections(draft.value.id, (current, stored) => {
+      const hp = deriveCharacter(current).hitPoints.value
+      const faces = current.ruleset === '5e-2024' ? getHitDiceFaces(current) : undefined
+      const state = stored ?? createInitialSessionState(current.id, hp, faces)
+      const normalized = clampCurrentHp(faces ? ensureHitDicePool(state, faces) : state, hp)
+      return update(current, normalized)
+    })
+    if (!success) {
+      operationError.value = error
+      return false
+    }
+    sessionState.value = SessionStateStorageService.load(draft.value.id)
+    operationError.value = ''
+    return true
+  }
+
+  function rest(timing: 'short-rest' | 'long-rest', phaseId?: string, personaSwap?: { oldOwnedId: string; newOwnedId: string }): boolean {
+    if (phaseId !== undefined || harvestPhaseOptions.value.length > 0 || personaSwap) {
+      return commitHarvestAction((current, state) => {
+        const now = new Date().toISOString()
+        if (phaseId === undefined && getHarvestPhaseOptions(current).length > 0) return undefined
+        if (personaSwap && (timing !== 'long-rest' || listSessionResources(current, deriveCharacter(current).modifiers)
+          .some(resource => resource.id === 'kindred-2024-class-blood' && getResourceUsed(state, resource.id) >= resource.max))) return undefined
+        const rested = calculateRest(current, state, timing)
+        const phaseChange = phaseId === undefined ? { selections: current.selections, state: rested }
+          : changeHarvestForRest(current, rested, phaseId, now)
+        if (!phaseChange) return undefined
+        return personaSwap ? changePersonaForLongRest({ ...current, selections: phaseChange.selections }, phaseChange.state,
+          personaSwap.oldOwnedId, personaSwap.newOwnedId, now) : phaseChange
+      }, '无法结算休息，请确认阶段、面具、来源与本地存储后重试。')
+    }
+    try {
+      persist(calculateRest(draft.value, ensureState(), timing))
+      operationError.value = ''
+      return true
+    } catch {
+      operationError.value = '无法保存休息，请检查本地存储后重试。'
+      return false
+    }
+  }
+
+  function shortRest(phaseId?: string): boolean {
+    return rest('short-rest', phaseId)
+  }
+
+  const bloodDepleted = computed(() => resourceViews.value.some(r => r.id === 'kindred-2024-class-blood' && r.remaining === 0))
+  function longRest(phaseId?: string, personaSwap?: { oldOwnedId: string; newOwnedId: string }): boolean {
+    return rest('long-rest', phaseId, personaSwap)
+  }
+
+  function setPersonaWornIds(ids: readonly string[]): boolean {
+    return commitHarvestAction((current, state) => {
+      const next = applyPersonaWornIds(current, ids, new Date().toISOString())
+      return next ? { selections: next.selections, state } : undefined
+    }, '无法佩戴人格面具，请确认拥有的面具、数量、来源与本地存储后重试。')
+  }
+
+  function useBountifulHarvest(phaseId: string): boolean {
+    return commitHarvestAction((current, state) => applyBountifulHarvest(current, state, phaseId, new Date().toISOString()),
+      '无法使用五谷丰登，请确认引导神力剩余次数、阶段与来源后重试。')
+  }
+
+  function paidRecoveryOptions(resourceId: string): readonly PaidRecoveryOption[] {
+    return getPaidRecoveryOptions(draft.value, ensureState(), resourceId)
+  }
+
+  function restorePaidResource(resourceId: string, optionId: string): boolean {
+    return commitHarvestAction((current, state) => {
+      const next = applyPaidResourceRecovery(current, state, resourceId, optionId, new Date().toISOString())
+      return next ? { selections: current.selections, state: next } : undefined
+    }, '无法恢复资源，请确认费用余额、已用次数、来源与本地存储后重试。')
+  }
+
+  function restoreEternalWheel(slotLevel: number): boolean {
+    return commitHarvestAction((current, state) => applyEternalWheelRecovery(current, state, slotLevel, new Date().toISOString()),
+      '无法恢复永恒之轮，请确认可用法术位、已用次数及来源后重试。')
   }
 
   function undoRest(): void {
+    const snapshot = ensureState().lastRestSnapshot
+    if (snapshot?.harvestPhaseChange || snapshot?.personaMaskChange) {
+      commitHarvestAction((current, state) => {
+        if (!state.lastRestSnapshot) return undefined
+        const now = new Date().toISOString()
+        const restored = restorePersonaAfterRest(current, state.lastRestSnapshot, now)
+        return undoHarvestRest(restored, state, now)
+      }, '无法撤回休息及选择，请检查本地存储后重试。')
+      return
+    }
     persist(restoreLastRest(ensureState()))
   }
 
@@ -382,6 +505,21 @@ export function useSessionPanel(draft: Ref<CharacterDraft>) {
     hitDiceSnapshotAvailable,
     heroicInspirationCount,
     changeHeroicInspiration,
+    bloodDepleted,
+    harvestPhaseOptions,
+    harvestPhaseId,
+    canUseBountifulHarvest,
+    useBountifulHarvest,
+    eternalWheelSlotOptions,
+    personaOwnedOptions,
+    personaWornOptions,
+    personaWornIds,
+    personaWornLimit,
+    personaReplacementOptions,
+    setPersonaWornIds,
+    restoreEternalWheel,
+    paidRecoveryOptions,
+    restorePaidResource,
     resourceViews,
     changeResource,
     spendHitDice: spendHitDiceAction,

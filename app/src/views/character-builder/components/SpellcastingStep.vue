@@ -53,6 +53,8 @@ const requiredSpellCount = computed(() => activeScopeData.value?.requiredSpellCo
 const requiredSpellbookCount = computed(() => activeScopeData.value?.requiredSpellbookCount ?? 0)
 const selectedSpellIds = computed<readonly string[]>(() => activeScopeData.value?.selectedSpellIds ?? [])
 const spellbookExtraIds = computed<readonly string[]>(() => activeScopeData.value?.spellbookExtraIds ?? [])
+const fixedSpellbookIds = computed<readonly string[]>(() => activeScopeData.value?.fixedSpellbookIds ?? [])
+const effectiveSpellbookIds = computed<readonly string[]>(() => activeScopeData.value?.effectiveSpellbookIds ?? [])
 const spellbookReservedIds = computed<readonly string[]>(() => activeScopeData.value?.spellbookReservedIds ?? [])
 const spellbookExtraAllowance = computed(() => activeScopeData.value?.spellbookExtraAllowance ?? 0)
 const normalSpellbookCount = computed(() => activeScopeData.value?.normalSpellbookCount ?? 0)
@@ -152,7 +154,7 @@ function activeTaskKind(): 'cantrips' | 'spellbook' | 'spellbook-extra' | 'spell
 const taskSelectedIds = computed<readonly string[]>(() => {
   switch (activeTaskKind()) {
     case 'cantrips': return scopeSelections.value.cantripIds
-    case 'spellbook': return scopeSelections.value.spellbookSpellIds
+    case 'spellbook': return effectiveSpellbookIds.value
     case 'spellbook-extra': return spellbookExtraIds.value
     default: return selectedSpellIds.value
   }
@@ -164,7 +166,7 @@ const taskCandidatePool = computed<readonly SpellRule[]>(() => {
     case 'spellbook': return availableSpells.value.filter((spell) => spell.level > 0)
     case 'spellbook-extra': return spellbookExtraCandidates.value
     case 'spells': return config.value?.mode === 'spellbook'
-      ? availableSpells.value.filter((spell) => spell.level > 0 && scopeSelections.value.spellbookSpellIds.includes(spell.id))
+      ? availableSpells.value.filter((spell) => spell.level > 0 && effectiveSpellbookIds.value.includes(spell.id))
       : availableSpells.value.filter((spell) => spell.level > 0)
     default: return []
   }
@@ -220,7 +222,8 @@ const selectedCountLabel = computed(() => {
   if (activeTaskKind() !== 'spellbook') return `${activeCount.value} / ${activeRequiredCount.value}`
   const transcribedCount = props.draft.spellSelections.transcribedSpellIds.length
   const reservedCount = spellbookReservedIds.value.length
-  return `${activeCount.value} / ${activeRequiredCount.value}${reservedCount ? `（含预留 ${reservedCount}）` : ''}${transcribedCount ? `（另有抄录 ${transcribedCount}）` : ''}`
+  const fixedCount = fixedSpellbookIds.value.filter(id => !scopeSelections.value.spellbookSpellIds.includes(id)).length
+  return `${activeCount.value} / ${activeRequiredCount.value}${reservedCount ? `（含预留 ${reservedCount}）` : ''}${transcribedCount ? `（另有抄录 ${transcribedCount}）` : ''}${fixedCount ? `（固定额外入书 ${fixedCount}）` : ''}`
 })
 
 /** 抄录锁定与「已在书中」判定 + 候选徽标（v1.9.1 追加）：不可切换的候选项要说明原因，不能静默失效。 */
@@ -234,10 +237,14 @@ function isReservedLocked(spell: SpellRule): boolean {
 /** 额外入书候选含已在书中的法术（`getSpellbookExtraCandidates`）；这些法术不能再占额外名额。 */
 function isAlreadyInBook(spell: SpellRule): boolean {
   return activeTaskKind() === 'spellbook-extra'
-    && scopeSelections.value.spellbookSpellIds.includes(spell.id)
+    && effectiveSpellbookIds.value.includes(spell.id)
     && !spellbookExtraIds.value.includes(spell.id)
 }
+function isFixedBookLocked(spellId: string): boolean {
+  return activeTaskKind() === 'spellbook' && fixedSpellbookIds.value.includes(spellId)
+}
 function candidateBadge(spell: SpellRule): string {
+  if (isFixedBookLocked(spell.id)) return '固定入书（不可移除）'
   if (isReservedLocked(spell)) return '能力预留（占正常名额）'
   if (isTranscribedLocked(spell)) return '在书中（抄录，不可移除）'
   if (isAlreadyInBook(spell)) return '已在书中'
@@ -261,6 +268,7 @@ function toggleCantrip(id: string): void {
   if (next !== current) emitScopeChange(scope, { ...scopeSelections.value, cantripIds: next })
 }
 function toggleSpellbook(id: string): void {
+  if (fixedSpellbookIds.value.includes(id)) return
   const scope = activeScope.value
   if (!scope) return
   const current = scopeSelections.value.spellbookSpellIds
@@ -285,7 +293,7 @@ function toggleSpellbookExtra(id: string): void {
     emitScopeChange(scope, { ...scopeSelections.value, spellbookSpellIds: keepInBook ? book : book.filter((spellId) => spellId !== id), spellbookExtraSpellIds: spellbookExtraIds.value.filter((spellId) => spellId !== id), preparedSpellIds: keepInBook ? scopeSelections.value.preparedSpellIds : scopeSelections.value.preparedSpellIds.filter((spellId) => spellId !== id) })
     return
   }
-  if (book.includes(id) || spellbookExtraIds.value.length >= spellbookExtraAllowance.value) return
+  if (effectiveSpellbookIds.value.includes(id) || spellbookExtraIds.value.length >= spellbookExtraAllowance.value) return
   emitScopeChange(scope, { ...scopeSelections.value, spellbookSpellIds: [...book, id], spellbookExtraSpellIds: [...spellbookExtraIds.value, id] })
 }
 /**
@@ -311,6 +319,7 @@ function focusCapacityNotice(): void {
   notice.scrollIntoView?.({ block: 'center' })
 }
 function toggleForTask(id: string): void {
+  if (isFixedBookLocked(id)) return
   if (capacityBlocked(id)) {
     focusCapacityNotice()
     return
@@ -323,9 +332,10 @@ function toggleForTask(id: string): void {
 }
 function canRemove(spellId: string): boolean {
   return !(activeTaskKind() === 'spellbook'
-    && (props.draft.spellSelections.transcribedSpellIds.includes(spellId) || spellbookReservedIds.value.includes(spellId)))
+    && (fixedSpellbookIds.value.includes(spellId) || props.draft.spellSelections.transcribedSpellIds.includes(spellId) || spellbookReservedIds.value.includes(spellId)))
 }
 function lockedSelectionLabel(spellId: string): string {
+  if (isFixedBookLocked(spellId)) return '固定入书（不可移除）'
   return spellbookReservedIds.value.includes(spellId) ? '能力预留（占正常名额，不可移除）' : '在书中（抄录，不可移除）'
 }
 </script>

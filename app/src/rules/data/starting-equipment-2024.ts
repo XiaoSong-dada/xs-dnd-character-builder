@@ -123,6 +123,23 @@ export const backgroundEquipmentA2024: Readonly<Record<string, readonly Equipmen
 }
 
 export const classStartingEquipment2024: readonly ClassStartingEquipmentRule[] = [
+  { classId: 'class-2024-kindred', fixedGrants: [], groups: [{ id: 'kindred-2024-starting', title: '选择职业初始装备或金币', options: [
+    { ...gear('kindred-2024-a', [g('equipment-2024-leather-armor'), g('equipment-2024-dagger', 2), g('equipment-2024-shortsword'), g('equipment-2024-explorer-s-pack')], 15), pick: { count: 1, allowedItemIds: MONK_TOOL_ITEM_IDS.slice(0, 17) } },
+    gold('kindred-2024-b', 75),
+  ] }] },
+  { classId: 'class-2024-monster-hunter', fixedGrants: [], groups: [{ id: 'monster-hunter-2024-starting', title: '选择职业初始装备或金币', options: [
+    gear('monster-hunter-2024-a', [g('equipment-2024-scale-mail'), g('equipment-2024-longsword'), g('equipment-2024-light-crossbow'), g('equipment-2024-ammunition', 20), g('equipment-2024-explorer-s-pack')], 5),
+    gear('monster-hunter-2024-b', [g('equipment-2024-studded-leather-armor'), g('equipment-2024-scimitar'), g('equipment-2024-shortsword'), g('equipment-2024-longbow'), g('equipment-2024-ammunition', 20), g('equipment-2024-quiver'), g('equipment-2024-explorer-s-pack')], 10),
+    gold('monster-hunter-2024-c', 160),
+  ] }] },
+  { classId: 'class-2024-gunslinger', fixedGrants: [], groups: [{ id: 'gunslinger-2024-starting', title: '选择职业初始装备或金币', options: [
+    gear('gunslinger-2024-a', [g('equipment-2024-leather-armor'), g('equipment-2024-dagger', 4), g('equipment-2024-tp-vss-revolver'), g('equipment-2024-tp-vss-bullet', 50), g('equipment-2024-explorer-s-pack')], 11),
+    gold('gunslinger-2024-b', 175),
+  ] }] },
+  { classId: 'class-2024-pugilist', fixedGrants: [], groups: [{ id: 'pugilist-2024-starting', title: '选择职业初始装备或金币', options: [
+    { ...gear('pugilist-2024-a', [g('equipment-2024-club'), g('equipment-2024-handaxe'), g('equipment-2024-dungeoneer-s-pack')], 31), pick: { count: 1, allowedItemIds: ['equipment-2024-dice', 'equipment-2024-dragonchess', 'equipment-2024-playing-cards', 'equipment-2024-three-dragon-ante'] } },
+    gold('pugilist-2024-b', 50),
+  ] }] },
   { classId: 'class-2024-barbarian', fixedGrants: [], groups: [{ id: 'barbarian-2024-starting', title: '选择职业初始装备或金币', options: [
     gear('barbarian-2024-a', [g('equipment-2024-greataxe'), g('equipment-2024-handaxe', 4), g('equipment-2024-explorer-s-pack')], 15),
     gold('barbarian-2024-b', 75),
@@ -173,6 +190,10 @@ export const classStartingEquipment2024: readonly ClassStartingEquipmentRule[] =
   { classId: 'class-2024-ua-artificer', fixedGrants: [], groups: [{ id: 'artificer-2024-starting', title: '选择职业初始装备或金币', options: [
     gear('artificer-2024-a', [g('equipment-2024-studded-leather-armor'), g('equipment-2024-dagger'), g('equipment-2024-thieves-tools'), g('equipment-2024-tinker-s-tools'), g('equipment-2024-dungeoneer-s-pack')], 16),
     gold('artificer-2024-b', 150),
+  ] }] },
+  { classId: 'class-2024-efa-artificer', fixedGrants: [], groups: [{ id: 'efa-artificer-2024-starting', title: '选择职业初始装备或金币', options: [
+    gear('efa-artificer-2024-a', [g('equipment-2024-studded-leather-armor'), g('equipment-2024-dagger'), g('equipment-2024-thieves-tools'), g('equipment-2024-tinker-s-tools'), g('equipment-2024-dungeoneer-s-pack')], 16),
+    gold('efa-artificer-2024-b', 150),
   ] }] },
   { classId: 'class-2024-ua-psion', fixedGrants: [], groups: [{ id: 'psion-2024-starting', title: '选择职业初始装备或金币', options: [
     gear('psion-2024-a', [g('equipment-2024-spear'), g('equipment-2024-dagger', 2), g('equipment-2024-light-crossbow'), g('equipment-2024-ammunition', 20), g('equipment-2024-case-map-or-scroll'), g('equipment-2024-dungeoneer-s-pack')], 6),

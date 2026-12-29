@@ -30,7 +30,7 @@ export const illriggerItems2014: readonly EquipmentRule[] = [
     englishName: 'Bloodsbane',
     ruleset: '5e-2014',
     status: 'index-only',
-    description: '药水（油剂）·极珍稀·无需同调。可涂抹在一把挥砍或穿刺武器或至多五发同类弹药上，耗时 1 分钟，期间须由一名自愿生物献一滴血激活。被涂油武器命中的生物须通过 DC 15 体质豁免，否则受所混成分对应的效应（成分—效应见原表：诚实之域 10 分钟、麻痹 1 分钟、提供血液者获知方位 24 小时、魅惑类人 1 小时等）；若血液来自邪狱使且豁免失败，该生物被施加一枚不计入上限的缄印。油剂可在短休或长休时混入成分，混入后难以察觉。',
+    description: '药水（油剂）·极珍稀·无需同调。可涂抹在一把挥砍或穿刺武器或至多五发同类弹药上，耗时 1 分钟，期间须由一名自愿生物献一滴血激活。被涂油武器命中的生物须通过 DC 15 体质豁免，否则受所混成分对应的效应（薄荷精油：诚实之域10分钟；龙葵精油：麻痹1分钟；猎犬毛皮：献血者获知目标方位及距离24小时；玫瑰精油：被献血者魅惑1小时（魅惑类人效果））；若血液来自邪狱使且豁免失败，该生物被施加一枚不计入上限的缄印。油剂可在短休或长休时混入成分，混入后难以察觉。',
     classIds: [],
     equippable: false,
     category: 'magic',
@@ -39,6 +39,7 @@ export const illriggerItems2014: readonly EquipmentRule[] = [
     attunement: 'none',
     itemAction: 'varies',
     magicItemUsage: { charged: false, consumable: true, recovery: [] },
+    stateReferences: ['麻痹', '魅惑'],
     sourceIds,
   },
 ]

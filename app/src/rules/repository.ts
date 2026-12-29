@@ -1,3 +1,5 @@
+import { illrigger, illriggerOptions } from '@/rules/data/illrigger-2014'
+import { bloodHunter, bloodHunterOptions } from '@/rules/data/blood-hunter-2014'
 import { classPreviews2014 } from '@/rules/data/classes-2014'
 import { getClassFeatures2014 } from '@/rules/data/class-features-2014'
 import { arcaneCasterClasses2014, arcaneCasterOptions2014 } from '@/rules/data/arcane-casters-2014'
@@ -23,6 +25,8 @@ import { humblewoodRaces2014, obojimaRaces2014 } from '@/rules/data/races-third-
 import { ebonTidesRaces2014 } from '@/rules/data/races-ebon-tides-2014'
 import { planeshiftRaces2014 } from '@/rules/data/races-planshift-2014'
 import { grimHollowPlayerPackRaces2014 } from '@/rules/data/races-grim-hollow-2014'
+import { guideFeatures, guideOptions, guideRaces } from '@/rules/data/grim-hollow-heritages-2014'
+import { dankwoodGoblin2014, dankwoodTraits2014 } from '@/rules/data/races-muk-2014'
 import { raceFeatures2014 } from '@/rules/data/race-features-2014'
 import { motmChoiceOptions2014, motmRaces2014 } from '@/rules/data/races-motm-2014'
 import { backgroundFeatures2014 } from '@/rules/data/background-features-2014'
@@ -42,20 +46,20 @@ const withoutLegacySubclassOptions = <T extends { readonly id: string }>(options
 export const rulesRepository2014: RulesRepository = {
   ruleset: '5e-2014',
   sources: sources2014,
-  classes: classPreviews2014.map((item) => {
+  classes: [...classPreviews2014.map((item) => {
     const classRule = [artificerClass2014, fighterRule, ...martialClasses2014, ...halfCasterClasses2014, ...arcaneCasterClasses2014, ...fullCasterClasses2014].find((classRule) => classRule.id === item.id)
       ?? { ...item, checkpoints: [] }
     // 预览清单在前：职业介绍（introduction）等仅登记在 classPreviews2014 的字段不被完整规则覆盖。
     return { ...item, ...classRule, features: getClassFeatures2014(item.id) }
-  }),
+  }), bloodHunter, illrigger],
   subclasses: subclasses2014,
-  races: [...races2014.map(withOfficialReprint), ...motmRaces2014.map(withOfficialReprint), ...officialExpansionRaces2014, ...obojimaRaces2014, ...humblewoodRaces2014, ...ebonTidesRaces2014, ...planeshiftRaces2014, ...grimHollowPlayerPackRaces2014],
+  races: [...races2014.map(withOfficialReprint), ...motmRaces2014.map(withOfficialReprint), ...officialExpansionRaces2014, ...obojimaRaces2014, ...humblewoodRaces2014, ...ebonTidesRaces2014, ...planeshiftRaces2014, ...grimHollowPlayerPackRaces2014, ...guideRaces, dankwoodGoblin2014],
   backgrounds: backgrounds2014,
-  raceFeatures: [...raceFeatures2014.map(withOfficialFeatureReprint), ...officialExpansionFeatures2014],
+  raceFeatures: [...raceFeatures2014.map(withOfficialFeatureReprint), ...officialExpansionFeatures2014, ...guideFeatures, dankwoodTraits2014],
   backgroundFeatures: backgroundFeatures2014,
   options: [
-    ...officialExpansionOptions2014,
-    ...motmChoiceOptions2014,
+    ...officialExpansionOptions2014, ...bloodHunterOptions, ...illriggerOptions,
+    ...motmChoiceOptions2014, ...guideOptions,
     ...abilityImprovementOptions2014,
     ...featChoiceOptions2014,
     ...spellListOptions2014,

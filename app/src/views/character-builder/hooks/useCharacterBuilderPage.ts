@@ -931,9 +931,13 @@ export function useCharacterBuilderPage() {
       // 换背景后旧背景的起源专长选择不再适用（H1）：先标失效，再写入新背景。
       const impact = getDependencyImpact(draft, change)
       store.invalidateSelections(impact.invalidated, '更换背景后需要重新确认起源专长')
-      const equipment = buildStartingEquipmentState({ ...draft, backgroundId: id })
+      const previousId = draft.backgroundVariantId ?? draft.backgroundId
+      const previousGroups = previousId ? repositoryFor(draft).getBackgroundStartingEquipment(previousId)?.groups : undefined
+      const startingEquipmentSelections = draft.startingEquipmentSelections.filter(selection => !previousGroups?.some(group => group.id === selection.groupId))
+      const equipment = buildStartingEquipmentState({ ...draft, backgroundId: id, backgroundVariantId: undefined, startingEquipmentSelections })
       store.updateDraft({
         backgroundId: id,
+        startingEquipmentSelections,
         backgroundVariantId: undefined,
         backgroundSkillIds: background?.skillIds ?? [],
         backgroundToolIds: background?.toolIds ?? [],

@@ -89,6 +89,22 @@ function pack(id: string, name: string, contents: readonly EquipmentGrant[]): Eq
 const g = (itemId: string, quantity = 1): EquipmentGrant => ({ itemId, quantity })
 
 export const equipment2014: readonly EquipmentRule[] = [
+  ...([
+    ['simic-insignia', '析米克徽章', 'Simic Insignia', 'ggr-2018-index'],
+    ['simic-specimens', '研究样本（鱼鳞、海藻、水母刺、黏液各一瓶）', 'Simic Specimens', 'ggr-2018-index'],
+    ['research-journal', '研究日记', 'Research Journal', 'ggr-2018-index', 'toa-2017-index'],
+    ['feywild-trinket', '妖精荒野饰品', 'Feywild Trinket', 'twbtw-2021-index'],
+    ['carnival-uniform', '嘉年华制服', 'Carnival Uniform', 'twbtw-2021-index'],
+    ['personal-trinket', '纪念饰品', 'Personal Trinket', 'toa-2017-index'],
+    ['ruins-map-case', '遗迹地图与木匣', 'Wooden Case with Map', 'toa-2017-index'],
+    ['miners-pick', '矿工镐', "Miner's Pick", 'toa-2017-index'],
+    ['excavated-trinket', '出土饰品', 'Excavated Trinket', 'toa-2017-index'],
+    ['wooden-stake', '木桩钉', 'Wooden Stake', 'vrgtr-2021-index'],
+    ['horror-trinket', '恐怖饰品', 'Horror Trinket', 'vrgtr-2021-index'],
+    ['case-evidence', '旧案证物', 'Evidence from a Past Case', 'vrgtr-2021-index'],
+  ] as const).map(([id, name, englishName, ...sources]) => ({
+    ...gear(id, name, '起始背景授予的随身物品，具体外观由玩家与 DM 商定。'), englishName, sourceIds: sources,
+  })),
   // ── 护甲与盾牌（Armor & Shield）─────────────────────────────────
   item({ id: 'padded-armor', name: '衬甲', description: '轻甲，AC 11 + 敏捷调整值（不限）；无力量需求。', armorBase: 11, addsDexterityToArmor: true, category: 'armor', equippable: true }),
   item({ id: 'leather-armor', name: '皮甲', description: '轻甲，AC 11 + 敏捷调整值（不限）；无力量需求。', armorBase: 11, addsDexterityToArmor: true, category: 'armor', equippable: true }),

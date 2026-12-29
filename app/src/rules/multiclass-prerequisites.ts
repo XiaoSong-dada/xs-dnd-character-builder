@@ -48,6 +48,10 @@ export const MULTICLASS_ABILITY_MINIMUM = 13
 
 /** 2024 各职业的兼职先决（`anyOf` 组表达「或／及」，与 2014 表逐条一致）。 */
 export const multiclassPrerequisites2024: Readonly<Record<string, MulticlassPrerequisite>> = {
+  'class-2024-kindred': { anyOf: [['cha']] },
+  'class-2024-monster-hunter': { anyOf: [['str', 'int'], ['dex', 'int']] },
+  'class-2024-gunslinger': { anyOf: [['dex']] },
+  'class-2024-pugilist': { anyOf: [['str']] },
   'class-2024-barbarian': { anyOf: [['str']] },
   'class-2024-bard': { anyOf: [['cha']] },
   'class-2024-cleric': { anyOf: [['wis']] },
@@ -62,6 +66,7 @@ export const multiclassPrerequisites2024: Readonly<Record<string, MulticlassPrer
   'class-2024-wizard': { anyOf: [['int']] },
   // UA 奇械师（2024 版式）：至少 13 点智力
   'class-2024-ua-artificer': { anyOf: [['int']] },
+  'class-2024-efa-artificer': { anyOf: [['int']] },
   // UA 灵能使：智力施法，先决取智力
   'class-2024-ua-psion': { anyOf: [['int']] },
 }

@@ -1,4 +1,5 @@
 import type { SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types/rules'
+import { personaOwnedOptions, personaWornOptions } from '@/rules/data/persona-masks-2024'
 
 /**
  * G3-I2：《瓦尔达的秘密尖塔》(Valda's Spire of Secrets) 玩家包Ⅰ／Ⅱ 第三方子职（2024 口径，12 条）。
@@ -13,8 +14,7 @@ import type { SubclassFeature, SubclassFeatureKind, SubclassRule } from '@/types
  * - 2024 口径下子职统一自 3 级获得，故 `selectionLevel` 一律为 3；资料未标注等级的特性按 3 级登记；
  * - kind 按主要触发方式登记：资料明示动作／魔法动作／附赠动作／反应者照记，消耗职业资源而未指明动作者记 `resource`，
  *   需要玩家在多个选项中选取者记 `choice`，其余常驻增益与随攻击、施法生效的改写型能力记 `passive`；
- * - 法术表、人格面具与个性特质等表格、怪物数据卡与魔宠数据不作为特性登记，只在所属特性的 description 内说明可选范围；
- *   特性内的等级增强项并入所属特性，不拆条；需要玩家选择的选项不建立 RuleOption、不设 optionIds。
+ * - 人格面具的收藏与当前佩戴分别登记选择检查点，以正确计算佩戴期间的法术授予；其余个性特质等表格与怪物数据卡仍以摘要说明。
  */
 
 const VALDAS_SPIRE = ['source-2024-tp-valdas-spire'] as const
@@ -48,6 +48,7 @@ const seeds: readonly SubclassSeed[] = [
     summary: '相信所有人都在一出「伟大戏剧」中登场的吟游诗人学院：他们随身携带诸多人格面具，追求成为自己所扮演的角色，而不止于模仿。佩戴面具即可借用原型角色的特质，从军用武器熟练到始终准备的法术皆有，配合表演天赋与以魅力取代其他属性的检定，实现千面变化。',
     features: [
       { slug: 'persona-masks', name: '人格面具', englishName: 'Persona Masks', level: 3, kind: 'choice', summary: '3级起获得3副人格面具，6级增为4副、14级5副，长休可替换一副。', description: '3级起你学会制作魔法面具：从资料所列的面具（天使、大法师、魔鬼、巨龙、无面者、角斗士、圣职者、弄臣、贵族等）中选择3副获得，吟游诗人6级增至4副、14级增至5副，完成长休时可将一副替换为另一副。你可用附赠动作佩戴或切换面具，只有你能获得其效果，面具若要求豁免则以你的法术豁免DC结算；面具丢失或被盗时可在8小时内重制。' },
+      { slug: 'worn-masks', name: '当前佩戴的面具', englishName: 'Wearing a Mask', level: 3, kind: 'choice', summary: '从拥有的人格面具中选择当前佩戴的一副，14级起可以同时佩戴两副。', description: '使用附赠动作佩戴或切换已拥有的人格面具，只有佩戴期间才取得对应面具的增益。吟游诗人达到14级后可以同时佩戴两副面具；当前未戴面具时可以留空。' },
       { slug: 'thespian', name: '戏剧演员', englishName: 'Thespian', level: 3, kind: 'passive', summary: '3级起获得易容工具熟练，表演检定可免费加诗人激励骰而不消耗它。', description: '3级起，你的表演才能赋予两项增益：你获得易容工具的熟练项；每当你进行魅力（表演）检定时，你可以把你的诗人激励骰加到该检定上，而不需要消耗那枚激励骰。' },
       { slug: 'virtuoso-skill', name: '精湛技艺', englishName: 'Virtuoso Skill', level: 6, kind: 'resource', summary: '6级起每回合一次可把未用魅力的D20检定改为魅力，次数＝魅力调整值。', description: '6级起，每回合一次，当你进行一次D20检定时，若该检定尚未使用魅力属性，你可以选择改为使用魅力进行该检定。此特性的使用次数等于你的魅力调整值（至少1次），完成一次长休后恢复所有已消耗的次数。' },
       { slug: 'master-of-many-faces', name: '千面大师', englishName: 'Master of Many Faces', level: 14, kind: 'passive', summary: '14级起你可以同时佩戴两副面具并获得两者的全部增益。', description: '14级起，你可以同时佩戴两副人格面具，并同时获得这两副面具提供的全部增益；佩戴与切换面具仍按人格面具特性的规则以附赠动作进行。' },
@@ -209,7 +210,10 @@ const seeds: readonly SubclassSeed[] = [
     features: [
       { slug: 'unarguable-wizardry', name: '法威难驳', englishName: 'Unarguable Wizardry', level: 3, kind: 'reaction', summary: '3级起威吓检定有优势，被质疑魔法造诣时可以反应立即进入狂暴。', description: '从3级开始，你那无可争议的资历和强健的胸肌使你在说服他人相信你确实是一名法师时进行的魅力（威吓）检定具有优势；此外，如果有任何人质疑你无可争辩的魔法造诣，你能够以反应立即进入狂暴，持续至你的下个回合结束。这种狂暴无法延长，且不消耗你的狂暴次数。' },
       { slug: 'cantrips', name: '「戏法」', englishName: 'Cantrips', level: 3, kind: 'passive', summary: '3级起每回合一次以力量攻击命中时，可选法师之手、电爪或克敌先击之一。', description: '3级起，每个你的回合一次，当你以基于力量的攻击命中目标时，可从三种「戏法」中任选其一：法师之手把不超过大型的目标直线推离至多5尺（狂暴中改为10尺）；电爪使目标无法发动借机攻击至当前回合结束（狂暴中至你下个回合开始）；克敌先击额外造成1d6点同类型伤害（狂暴中再加野蛮人等级的一半，向下取整）。' },
-      { slug: 'spells', name: '「法术」', englishName: 'Spells', level: 6, kind: 'resource', summary: '6级起狂暴中可各用一次燃烧之手、魔法飞弹与护盾术，每项长休恢复。', description: '6级起，你在狂暴期间可以各使用一次下列「法术」，每项用后须长休才能再用：燃烧之手以动作对你触及范围内每名生物发动徒手打击，命中造成1d8＋力量调整值钝击伤害且目标下次攻击检定有劣势；魔法飞弹以动作用投掷武器发动三次具有优势的远程攻击；护盾术在被命中时以反应持盾，获得盾牌AC加值，若仍被命中则减少等于野蛮人等级的伤害。' },
+      { slug: 'spells', name: '「法术」', englishName: 'Spells', level: 6, kind: 'resource', summary: '6级起仅在狂暴中可各用一次拟法术效果：燃烧之手（徒手打击）、魔法飞弹（力量投掷攻击三次）、护盾术（反应持盾），各长休恢复；不进入真实法术列表。', description: '6级起，你在狂暴期间可以各使用一次下列「法术」，每项用后须长休才能再用：燃烧之手以动作对你触及范围内每名生物发动徒手打击，命中造成1d8＋力量调整值钝击伤害且目标下次攻击检定有劣势；魔法飞弹以动作用投掷武器发动三次具有优势的远程攻击；护盾术在被命中时以反应持盾，获得盾牌AC加值，若仍被命中则减少等于野蛮人等级的伤害。' },
+      { slug: 'spells-burning-hands', name: '拟法术：燃烧之手', englishName: 'Spells: Burning Hands', level: 6, kind: 'action', summary: '狂暴中以动作对触及范围内每名生物发动徒手打击，长休一次。', description: '仅在狂暴期间可使用一次。以动作对触及范围内每名生物发动一次徒手打击，命中造成1d8加力量调整值的钝击伤害，且目标在你的下个回合开始前的下次攻击检定具有劣势。长休恢复。' },
+      { slug: 'spells-magic-missile', name: '拟法术：魔法飞弹', englishName: 'Spells: Magic Missile', level: 6, kind: 'action', summary: '狂暴中以动作进行三次有优势的力量投掷武器远程攻击，长休一次。', description: '仅在狂暴期间可使用一次。以动作使用飞镖、匕首或其他带有投掷词条且以力量进行攻击与伤害检定的武器发动三次远程攻击，这三次攻击检定均具有优势。长休恢复。' },
+      { slug: 'spells-shield', name: '拟法术：护盾术', englishName: 'Spells: Shield', level: 6, kind: 'reaction', summary: '狂暴中被命中可反应持盾，对该次攻击获得盾牌AC且可能减伤，长休一次。', description: '仅在狂暴期间可使用一次。当被攻击检定命中时以反应迅速穿戴盾牌，对抗触发攻击获得盾牌AC加值；若该次攻击仍命中，减少等于你野蛮人等级的伤害。长休恢复。' },
       { slug: 'magic-resistance', name: '魔法抗性', englishName: 'Magic Resistance', level: 10, kind: 'passive', summary: '10级起狂暴激活期间，你对抗法术与其他魔法效应的豁免具有优势。', description: '到10级时，你已是如此厉害的法师，以至于其他法师都无法撼动你分毫：在你的狂暴激活期间，你对抗法术和其他魔法效应时进行的豁免检定具有优势。' },
       { slug: 'i-cast-fist', name: '大施拳法', englishName: 'I Cast Fist', level: 14, kind: 'passive', summary: '14级起狂暴中每次可将一次攻击换为重拳，造成6d6＋力量钝击并可能击倒。', description: '从14级起，在你的狂暴激活期间执行攻击动作时，你可以用终极「法术」替换其中一次攻击：发动一次具有优势的徒手打击，若命中，目标受到等于6d6＋你力量调整值的钝击伤害，且若目标不超过巨型则陷入倒地状态。每次激活狂暴，你可以使用此特性一次。' },
     ],
@@ -233,6 +237,49 @@ const seeds: readonly SubclassSeed[] = [
   },
 ]
 
+const preparedSpells: Readonly<Record<string, SubclassRule['alwaysPreparedSpellIdsByLevel']>> = {
+  'revelry': {
+    3: ['spell-2024-charm-person', 'spell-2024-tasha-s-hideous-laughter'],
+    5: ['spell-2024-enhance-ability', 'spell-2024-tp-valdas-spire-hangover'],
+    9: ['spell-2024-create-food-and-water', 'spell-2024-hypnotic-pattern'],
+    13: ['spell-2024-charm-monster', 'spell-2024-freedom-of-movement'],
+    17: ['spell-2024-geas', 'spell-2024-rary-s-telepathic-bond'],
+  },
+  'city': {
+    3: ['spell-2024-grease', 'spell-2024-jump', 'spell-2024-shatter', 'spell-2024-spider-climb'],
+    5: ['spell-2024-meld-into-stone', 'spell-2024-sending'],
+    7: ['spell-2024-fabricate', 'spell-2024-stone-shape'],
+    9: ['spell-2024-animate-objects', 'spell-2024-passwall'],
+  },
+  'heroic': {
+    3: ['spell-2024-tp-valdas-spire-arc-blade', 'spell-2024-tp-valdas-spire-burning-blade', 'spell-2024-tp-valdas-spire-frigid-blade', 'spell-2024-heroism', 'spell-2024-shield', 'spell-2024-magic-weapon', 'spell-2024-mirror-image'],
+    5: ['spell-2024-haste', 'spell-2024-phantom-steed'],
+    7: ['spell-2024-death-ward', 'spell-2024-stoneskin'],
+    9: ['spell-2024-legend-lore', 'spell-2024-hold-monster'],
+  },
+  'dragon': {
+    3: ['spell-2024-chromatic-orb', 'spell-2024-command', 'spell-2024-darkvision', 'spell-2024-dragon-s-breath'],
+    5: ['spell-2024-fly', 'spell-2024-protection-from-energy'],
+    7: ['spell-2024-banishment', 'spell-2024-charm-monster'],
+    9: ['spell-2024-dominate-person', 'spell-2024-summon-dragon'],
+  },
+  'future-you': {
+    3: ['spell-2024-tp-valdas-spire-moment-to-think', 'spell-2024-tp-valdas-spire-accelerate-decelerate', 'spell-2024-tp-valdas-spire-recall', 'spell-2024-tp-valdas-spire-delay', 'spell-2024-enhance-ability'],
+    5: ['spell-2024-protection-from-energy', 'spell-2024-slow'],
+    7: ['spell-2024-death-ward', 'spell-2024-tp-valdas-spire-dire-warning'],
+    9: ['spell-2024-rary-s-telepathic-bond', 'spell-2024-legend-lore'],
+  },
+}
+
+const personaOwnedCountByLevel = Array.from({ length: 20 }, (_, index) => {
+  const level = index + 1
+  return level >= 14 ? 5 : level >= 6 ? 4 : level >= 3 ? 3 : 0
+})
+const personaWornCountByLevel = Array.from({ length: 20 }, (_, index) => {
+  const level = index + 1
+  return level >= 14 ? 2 : level >= 3 ? 1 : 0
+})
+
 export const valdasSpireSubclasses2024: readonly SubclassRule[] = seeds.map((seed) => {
   const id = `subclass-2024-tp-vss-${seed.classSlug}-${seed.slug}`
   const features: readonly SubclassFeature[] = seed.features.map((feature) => ({
@@ -244,6 +291,65 @@ export const valdasSpireSubclasses2024: readonly SubclassRule[] = seeds.map((see
     summary: feature.summary,
     description: feature.description,
     kind: feature.kind,
+    ...(seed.slug === 'persona' && feature.slug === 'persona-masks' ? {
+      requiresChoice: true,
+      optionIds: personaOwnedOptions.map(option => option.id),
+      selectionCountByLevel: personaOwnedCountByLevel,
+    } : {}),
+    ...(seed.slug === 'persona' && feature.slug === 'worn-masks' ? {
+      requiresChoice: true,
+      optionIds: personaWornOptions.map(option => option.id),
+      selectionCountByLevel: personaWornCountByLevel,
+      optionalChoice: true,
+    } : {}),
+    ...(seed.slug === 'persona' && feature.slug === 'virtuoso-skill' ? {
+      resource: { maxFromAbility: { ability: 'cha' as const, minimum: 1 }, recovery: 'long-rest' as const, note: '每回合一次；仅替换尚未使用魅力的 D20 检定，由玩家结算。' },
+    } : {}),
+    ...(seed.slug === 'revelry' && feature.slug === 'merrymaker' ? {
+      resource: { maxFromAbility: { ability: 'cha' as const, minimum: 1 }, recovery: 'long-rest' as const, note: '使用反应令符合条件的检定具有优势；检定仍失败时不消耗，由玩家确认结果。' },
+    } : {}),
+    ...(seed.slug === 'future-you' && feature.slug === 'fewer-scars' ? {
+      resource: { maxByLevel: [2], recovery: 'short-rest' as const, shortRestRecovery: 1, note: '仅在被可见生物的攻击命中时以反应对本次攻击增加 AC，由玩家结算。' },
+    } : {}),
+    ...(seed.slug === 'city' && feature.slug === 'wall-warp' ? {
+      resource: { maxByLevel: [1], recovery: 'long-rest' as const, note: '在符合条件的攻击伤害时使用反应；可消耗三环以上法术位重置，由玩家结算。' },
+    } : {}),
+    ...(seed.slug === 'dragon' && feature.slug === 'legendary-aspect' ? {
+      resource: { maxByLevel: [3], recovery: 'long-rest' as const, note: '在其他生物回合结束后使用；下一回合开始前不能再次执行相同动作。可消耗二环以上法术位恢复一次，由玩家结算。' },
+    } : {}),
+    ...(seed.slug === 'revelry' && feature.slug === 'party-animal' ? {
+      resource: { maxByLevel: [1], recovery: 'long-rest' as const, note: '可手动消耗一个五环法术位重置；灵光的持续时间及战斗效果由玩家结算。' },
+    } : {}),
+    ...(seed.slug === 'streetfighter' && feature.slug === 'ko' ? {
+      resource: { maxByLevel: [1], recovery: 'short-rest' as const, note: '可手动消耗5点功力重置；命中、伤害与昏迷由玩家结算。' },
+    } : {}),
+    ...(seed.slug === 'future-you' && feature.slug === 'it-happened-like-this' ? {
+      resource: { maxByLevel: [1], recovery: 'short-rest' as const, note: '每次休息由DM暗掷并记录一个新的d20结果，点数、谎报及检定替换由玩家和DM手记。' },
+    } : {}),
+    ...(seed.slug === 'magic-missile' && feature.slug === 'magic-missile-savant' ? {
+      fixedSpellbookSpellIds: ['spell-2024-magic-missile'],
+      grantedSpells: [{ spellId: 'spell-2024-magic-missile', alwaysPrepared: false, ability: 'int' as const,
+        freeCastingsFrom: { ability: 'int' as const, minimum: 1 }, recovery: 'short-rest' as const, shortRestRecovery: 1 }],
+    } : {}),
+    ...(seed.slug === 'magic-missile' && feature.slug === 'shield-of-missiles' ? {
+      resource: { maxByLevel: [1], recovery: 'long-rest' as const, note: '施展魔法飞弹时可启用光环；可手动消耗三环以上法术位恢复。AC、飞弹与光环伤害由玩家结算。' },
+    } : {}),
+    ...(seed.slug === 'webstalker' && feature.slug === 'webbing' ? {
+      grantedSpells: [{ spellId: 'spell-2024-web', alwaysPrepared: false, ability: 'dex' as const,
+        freeCastings: 2, recovery: 'short-rest' as const, shortRestRecovery: 1 }],
+    } : {}),
+    ...(seed.slug === 'magic-missile' && feature.slug === 'giga-missile' ? {
+      resource: { maxByLevel: [1], recovery: 'long-rest' as const, note: '施展魔法飞弹时可强化各飞弹伤害；可手动消耗六环以上法术位恢复。' },
+    } : {}),
+    ...(seed.slug === 'dungeon-delver' && feature.slug === 'dungeon-precautions' ? {
+      resource: { maxByLevel: [5], recovery: 'long-rest' as const, note: '七种法术共用这五次免位施法；每次施展自选智力、感知或魅力，法术及属性由玩家确认。' },
+    } : {}),
+    ...(seed.slug === 'muscle-mage' && ['spells-burning-hands', 'spells-magic-missile', 'spells-shield'].includes(feature.slug) ? {
+      resource: { maxByLevel: [1], recovery: 'long-rest' as const, note: '仅在狂暴激活期间由玩家确认使用；这是拟法术战斗效果，伤害、条件和持盾结果手动结算。' },
+    } : {}),
+    ...(seed.slug === 'future-you' && feature.slug === 'grandfather-paradox' ? {
+      resource: { maxByLevel: [1], recovery: 'long-rest' as const, note: '目标、豁免、伤害及震慑由玩家结算。' },
+    } : {}),
     status: 'selectable',
     sourceIds: VALDAS_SPIRE,
   }))
@@ -254,6 +360,7 @@ export const valdasSpireSubclasses2024: readonly SubclassRule[] = seeds.map((see
     name: seed.name,
     englishName: seed.englishName,
     selectionLevel: 3,
+    alwaysPreparedSpellIdsByLevel: preparedSpells[seed.slug],
     summary: seed.summary,
     status: 'selectable',
     availability: 'player',

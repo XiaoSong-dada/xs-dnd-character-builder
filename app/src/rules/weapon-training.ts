@@ -10,6 +10,7 @@ export function weaponCategory(equipment: EquipmentRule): 'simple' | 'martial' |
 /** 职业武器训练是否覆盖某件武器：指定 ID、类别，或按词条覆盖的军用武器。 */
 export function isWeaponTrainingCovered(training: WeaponTraining | undefined, equipment: EquipmentRule): boolean {
   if (!training) return false
+  if (training.martialRanged && equipment.weaponKind === 'martial-ranged') return true
   if (training.itemIds?.includes(equipment.id)) return true
   const category = weaponCategory(equipment)
   if (category && training.categories?.includes(category)) return true

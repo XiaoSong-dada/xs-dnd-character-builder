@@ -1,5 +1,6 @@
 import type { ChoiceCheckpoint, ClassFeature, ClassRule, RuleOption, SubclassFeature, SubclassRule } from '@/types/rules'
 import { spells2024 } from '@/rules/data/spells-2024'
+import { elementalInvocations } from '@/rules/data/villainous-options-2024'
 import { invocations2024 } from '@/rules/data/invocations-2024'
 
 /**
@@ -59,7 +60,7 @@ const warlockClassSpellIds2024 = spells2024
 
 /** 按检查点等级筛选可选的魔能祈唤（等级先决）。 */
 function invocationIdsAt(level: number): readonly string[] {
-  return invocations2024
+  return warlockOptions2024
     .filter((option) => (option.minimumLevel ?? 1) <= level)
     .map((option) => option.id)
 }
@@ -91,7 +92,7 @@ const GREAT_OLD_ONE_SPELLS: Readonly<Record<number, readonly string[]>> = {
 }
 
 /** 魔契师职业专属选项：魔能祈唤并入仓库选项表。 */
-export const warlockOptions2024: readonly RuleOption[] = [...invocations2024]
+export const warlockOptions2024: readonly RuleOption[] = [...invocations2024, ...elementalInvocations]
 
 export const warlockFeatures2024: readonly ClassFeature[] = [
   {

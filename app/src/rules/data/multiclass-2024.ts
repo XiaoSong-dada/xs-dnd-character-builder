@@ -30,6 +30,10 @@ const ROGUE_SKILLS_2024: readonly string[] = [
 ]
 
 export const multiclassProficiencyGrants2024: Readonly<Record<string, MulticlassProficiencyGrant>> = {
+  'class-2024-kindred': { ruleset: '5e-2024', armorTraining: ['light', 'breastplate'], skillChoices: { count: 1, optionIds: ['skill-athletics', 'skill-deception', 'skill-history', 'skill-intimidation', 'skill-perception', 'skill-persuasion', 'skill-survival', 'skill-stealth'] } },
+  'class-2024-monster-hunter': { ruleset: '5e-2024', armorTraining: ['shield'], weaponTraining: { categories: ['martial'] } },
+  'class-2024-gunslinger': { ruleset: '5e-2024', weaponTraining: { martialRanged: true } },
+  'class-2024-pugilist': { ruleset: '5e-2024' },
   // 生命值骰、军用武器熟练、轻甲/中甲/盾牌的护甲受训
   'class-2024-barbarian': { ruleset: '5e-2024', armorTraining: ['light', 'medium', 'shield'], weaponTraining: { categories: ['martial'] } },
   // 生命值骰、任选一项技能熟练、任选一项乐器熟练、轻甲
@@ -55,6 +59,7 @@ export const multiclassProficiencyGrants2024: Readonly<Record<string, Multiclass
   'class-2024-wizard': { ruleset: '5e-2024' },
   // UA 奇械师（2024 版式）：生命值骰、轻甲/中甲/盾牌、盗贼工具、工匠工具
   'class-2024-ua-artificer': { ruleset: '5e-2024', armorTraining: ['light', 'medium', 'shield'], toolProficiencies: ['tool-thieves-tools'], toolChoices: { count: 1, optionIds: ['tool-artisans-tools'] } },
+  'class-2024-efa-artificer': { ruleset: '5e-2024', armorTraining: ['light', 'medium', 'shield'], toolProficiencies: ['tool-tinkers-tools'], skillChoices: { count: 1, optionIds: ['skill-arcana', 'skill-history', 'skill-investigation', 'skill-medicine', 'skill-nature', 'skill-perception', 'skill-sleight-of-hand'] } },
   // UA 灵能使：生命值骰（含 1 级特性，无额外受训）
   'class-2024-ua-psion': { ruleset: '5e-2024' },
 }
@@ -73,10 +78,14 @@ export const multiclassCasterWeights2024: Readonly<Record<string, 'full' | 'half
   'class-2024-paladin': 'half',
   'class-2024-ranger': 'half',
   'class-2024-ua-artificer': 'half',
+  'class-2024-efa-artificer': 'half',
 }
 
 /** 1/3 施法子职（2024）：其职业等级 ÷3 向下取整计入施法等级。 */
 export const multiclassThirdCasterSubclasses2024: readonly string[] = [
+  'subclass-2024-monster-hunter-occultist',
+  'subclass-2024-gunslinger-spellslinger',
   'subclass-2024-fighter-eldritch-knight',
   'subclass-2024-rogue-arcane-trickster',
+  'subclass-2024-au-monk-mystic-arts',
 ]
