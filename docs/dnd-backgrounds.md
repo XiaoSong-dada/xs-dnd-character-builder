@@ -20,6 +20,23 @@
 - 2014 若两个来源给予相同技能或工具熟练，可按该版规则改选同类熟练；程序必须保留原始来源和替换结果。
 - 旧背景转换到 2024 是显式兼容流程：忽略旧物种属性提升，分配三点背景属性提升；旧背景没有专长时获得一个自选起源专长。该流程必须由 DM 允许，不能同时叠加两版背景收益。
 
+## A02 · 2014 补充背景
+
+十个独立背景均按 2014 规则处理，背景及变体总数由 83 增至 93，2024 同名记录保持独立。技能任选使用 `backgroundSkillIds`，工具任选使用 `backgroundToolIds`。人物故事、社交请求和条件性优势由 DM 裁定。测试见 [十项来源、装备和往返用例](../app/test/rules/expansion-backgrounds-2014.test.ts)。
+
+| 名称 | 来源与节号 | ID | 建卡选择 | 特性 |
+| --- | --- | --- | --- | --- |
+| [析米克科学家](backgrounds/5e-2014/simic-scientist/simic-scientist.md) Simic Scientist | `ggr-2018-index` §2961 | `background-2014-simic-scientist` | 奥秘、医药，两门语言。施法职业可使用析米克公会扩展法术表。 | 研究者 |
+| [假面人](backgrounds/5e-2014/faceless/faceless.md) Faceless | `bgdia-2019-index` §3333 | `background-2014-faceless` | 欺瞒、威吓，熟练易容工具，任选一门语言。 | 双重人格 |
+| [巫光雇工](backgrounds/5e-2014/witchlight-hand/witchlight-hand.md) Witchlight Hand | `twbtw-2021-index` §3373，§3378 | `background-2014-witchlight-hand` | 表演、巧手，任选易容工具或一种乐器，另选一门语言。 | 嘉年华班底 |
+| [人类学家](backgrounds/5e-2014/anthropologist/anthropologist.md) Anthropologist | `toa-2017-index` §3557 | `background-2014-anthropologist` | 洞悉、宗教，两门语言。善于观察陌生文化。 | 老练的语言学家 |
+| [考古学家](backgrounds/5e-2014/archaeologist/archaeologist.md) Archaeologist | `toa-2017-index` §3596 | `background-2014-archaeologist` | 历史、求生，制图或领航工具任选一项，另选一门语言。 | 历史学识 |
+| [前邪教徒](backgrounds/5e-2014/reformed-cultist/reformed-cultist.md) Reformed Cultist | `tp-taldorei-index` §4792 | `background-2014-reformed-cultist` | 欺瞒、宗教，一门语言。第三方背景，需 DM 同意。 | 堕落教义 |
+| [名人冒险家的子孙](backgrounds/5e-2014/celebrity-adventurers-scion/celebrity-adventurers-scion.md) Celebrity Adventurer's Scion | `ai-2019-index` §5857 | `background-2014-celebrity-adventurers-scion` | 察觉、表演，熟练易容工具，任选两门语言。 | 攀亲带故 |
+| [起诉人](backgrounds/5e-2014/plaintiff/plaintiff.md) Plaintiff | `ai-2019-index` §5872 | `background-2014-plaintiff` | 医药、游说，任选一种工匠工具与一门语言。 | 法律术语 |
+| [噩梦缠身](backgrounds/5e-2014/haunted-one/haunted-one.md) Haunted One | `vrgtr-2021-index` §5924 | `background-2014-haunted-one` | 奥秘、调查、宗教、求生中选两项。两门语言中至少一门须符合限定列表。 | 黑暗之心 |
+| [调查员](backgrounds/5e-2014/investigator/investigator.md) Investigator | `vrgtr-2021-index` §5932 | `background-2014-investigator` | 洞悉、调查、察觉中选两项，熟练易容和盗贼工具。 | 官方调查 |
+
 ## 选择流程
 
 车卡第 4 步将背景拆成动态任务：背景主选择、正式变体（可选）、语言、背景属性、固定或候选型起源专长，以及结构化工具选择。主候选固定保留已选摘要，默认展示最多 6 个职业推荐项；完整目录、中英文搜索和精确来源筛选不会修改已有选择，且同样按「推荐优先、其余保持登记顺序」排序（v1.9.1）。
@@ -161,7 +178,7 @@ G 批次按《5e 不全书》CHM v2026.09.13 逐条核验补齐。以下条目�
 | 银毫学生 | Silverquill Student | SCC | [2014 银毫学生](backgrounds/5e-2014/silverquill-student/silverquill-student.md) | 同上 |
 | 靡华学生 | Witherbloom Student | SCC | [2014 靡华学生](backgrounds/5e-2014/witherbloom-student/witherbloom-student.md) | 同上 |
 
-说明：**析米克科学家（Simic Scientist，GGR）**未纳入——该条目在 CHM v2026.09.13 中检索不到背景页（其余拉尼卡公会背景页同样未收录），无法逐条核验，需依官方原书另行补录。
+**A02 勘误**　§2961「析米克联合」包含背景与公会法术表。原先按独立背景标题检索漏记了这一项。新增后十个拉尼卡公会均有背景记录。
 
 ## 2014 第三方合作内容背景（G 批次，来源默认关闭、需 DM 同意）
 
@@ -330,7 +347,7 @@ G 批次按《5e 不全书》CHM v2026.09.13 逐条核验补齐。以下条目�
 - 2014 其他背景和变体来自 [2014 Player’s Handbook](https://www.dndbeyond.com/sources/dnd/phb-2014)，只记录机械索引、原创摘要、兼容边界和官方入口，不复制商业规则正文。
 - 2014 扩展背景来源索引：
   - **SCAG**：Sword Coast Adventurer’s Guide（城市守卫、氏族工匠、隐修学者、宫廷贵族、派系特工、远方旅人、遗产继承者、骑士团骑士、雇佣兵老兵、城市赏金猎人、乌斯加德部落成员、深水城贵族）。
-  - **GGR**：Guildmaster’s Guide to Ravnica（9 个公会背景，含公会法术特性；Simic Scientist 析米克科学家未纳入本次精选）。
+  - **GGR**：Guildmaster’s Guide to Ravnica（10 个公会背景，含 A02 析米克科学家）。
   - **MOT**：Mythic Odysseys of Theros（运动员）。
   - **GoS**：Ghosts of Saltmarsh（海军 Marine、渔民 Fisher、船工 Shipwright、走私者 Smuggler；另含「盐沼背景」DM 工具页，仅登记索引）。
   - **AI**：Acquisitions Incorporated（失败商人、竞争对手实习生、赌徒）。
@@ -352,7 +369,7 @@ G 批次按《5e 不全书》CHM v2026.09.13 逐条核验补齐。以下条目�
   - **AU**：Arcana Unleashed（十个背景，含九个与魔法派系关联者 + 魔宠训练家）。
   - **第三方（默认关闭、需 DM 同意）**：歪曲之月（13）、火炬光下的克苏鲁（1）、德拉肯海姆（2024 写法 4）、避世潜藏（5）、斯坦哈德（4 条归属修正）、Beyond Drops（1，`dm-only`）。
 - 版本勘误记录（2026-08-11 核验）：SCAG 背景为独立完整背景（非“替换 PHB 技能”的变体），特性按原书标 Variant Feature、建议特征表借用 PHB 对应背景；GGR 公会法术加入施法职业法术列表并占用职业法术位，无短休恢复机制；MOT 仅 Athlete 一个新背景。
-- 版本勘误记录（G 批次核验，2026-09-20）：**海军（Marine）是 Ghosts of Saltmarsh 的完整背景**，并非「士兵变体」，上一条旧勘误仅指同名的 Ghosts of Saltmarsh「Marine」与其它书的同名条目无关；析米克科学家因 CHM 缺页未纳入。
+- 版本勘误记录（G 批次核验，2026-09-20）：**海军（Marine）是 Ghosts of Saltmarsh 的完整背景**，并非「士兵变体」，上一条旧勘误仅指同名的 Ghosts of Saltmarsh「Marine」与其它书的同名条目无关；析米克科学家已在 A02 据 §2961 补录。
 - 版本勘误记录（G2 批次核验，2026-09-21）：①`5528 背景` 属**艾伯伦寻路者指南**（旧版家族代理人），第一轮误记为黯潮之书；②CHM 中 `6874` 书页虽标「魔邓肯的众敌卷册（旧版）」，但 `6875`—`6965` 的内容是**《范·里希腾的鸦阁魔域指南》的重复渲染**，故 CHM 内不存在 MToF 2018 背景，本轮不计 MToF 缺口；③施坦哈德书锚点为 `4954`，其背景条目（`4936`—`4938`）与「探秘艾伯伦」同段混排。
 
 ## 选择性加载
@@ -369,5 +386,5 @@ G 批次按《5e 不全书》CHM v2026.09.13 逐条核验补齐。以下条目�
 - 当前程序注册情况：`5e-2014` 背景 **83** 条（基础 78 + 变体 5，全部带 `description`；`background-features-2014` 共 **87** 条特性）、`5e-2024` 背景 **93** 条（16 核心 + 52 官方扩展 + 25 第三方）。
 - **计数勘误（2026-09-21，G3 收尾核查）**：本节此前记 `5e-2014` 背景为 **102** 条（拆分为「22 G 批次补齐 + 19 G2 批次补齐 + 第三方 21」），与运行期不符。三处一致实测为 **83** 条 —— `origins-2014.ts` 的 `background-2014-*` 条目 83、运行期 `repo.backgrounds` 83、本目录 `5e-2014/` 83 份文件；git 历史给出真实曲线 **40**（G 批次前）→ 49 → 56 → 61 → 76（G-D/E）→ **83**（G2 提交 `36c2790`，+7）。即 G 批次实际新增 36 条（官方 21 + 第三方 15）、G2 批次新增 7 条（万象无常书 2、毕格比 2、寻路者指南 1、异界传送 2）。G2 文档列名的缺口条目已逐条核对，除「终亡者」外均在位（该条已于 2026-09-21 补齐，`5e-2024` 因此由 92 → 93）——**属记录数字有误，不是数据缺失**。
 - G2 批次补全清单（19 条官方 2014 + 34 条官方 2024 + 12 条第三方 = 65 条新增，含 1 条同名重制版）：官方 2014 为万象无常书 2、毕格比的巨人荣光 2、艾伯伦寻路者指南（旧版家族代理人）1，另勘误排除 MToF（CHM 该段实为 VRGtR 重复渲染）；官方 2024 为艾伯伦：奇械锻炉 17（16 条同批 + 2024 重制版家族代理人）、费伦冒险 18、费伦英雄 3、鸦阁魔域：魔障深藏 4、启封奥秘 10；第三方为避世潜藏 5、异界传送 Plane Shift 2、Beyond Drops 1，另将幻身灵旅者等 4 条补登斯坦哈德来源。
-- 未纳入：**析米克科学家**（GGR，CHM 无背景页，无法核验）；CHM 中无背景节的第三方书（惊奇一发节日包、拳斗士、狮鹫的珍宝鞍包Ⅱ、瓦尔达的秘密尖塔玩家包、铳士、花卉龙博考、谦卑林两册、邪狱使、艾弗瑞斯巢穴集、黯潮之书、洛温：初光、耐瑟瑞尔之陨）。
+- 未纳入：CHM 中无背景节的第三方书（惊奇一发节日包、拳斗士、狮鹫的珍宝鞍包Ⅱ、瓦尔达的秘密尖塔玩家包、铳士、花卉龙博考、谦卑林两册、邪狱使、艾弗瑞斯巢穴集、黯潮之书、洛温：初光、耐瑟瑞尔之陨）。
 - 2024 扩展背景口径（**H4 更新，2026-09-21**）：费伦冒险／启封奥秘／鸦阁魔障深藏等书的起源专长已由 G3-B—G3-E 登记为规则条目并接线（费等 17／18、启封 10/10、鸦阁 4 条走二选一）；仍未登记的是费伦英雄 3 条与费伦冒险「死魔区住民」的「医疗师」，相应背景保持 `originFeatId` 留空并写明专长名，不编造 ID。

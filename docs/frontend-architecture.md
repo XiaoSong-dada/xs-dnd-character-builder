@@ -330,9 +330,9 @@ src/views/session-assistant/hooks/useSessionAssistantPage.ts
   -> src/services/character-json.ts（CharacterImportError）
 
 src/views/session-assistant/hooks/useSessionPanel.ts
-  -> src/rules/{derive,manual-edits,repositories,spellcasting,session-resources,session-state}
+  -> src/rules/{derive,manual-edits,repositories,spellcasting,session-resources,session-state,harvest-phase,harvest-session,persona-mask-selection,persona-session,data/persona-masks-2024}
   -> src/services/session-state-storage.ts
-  -> src/stores/character-drafts.ts（updateDraftById：金币/物品写回）
+  -> src/stores/character-drafts.ts（updateDraftById：金币/物品写回；commitSessionAndSelections：局内状态与阶段、面具选择同步提交）
   -> src/types/{character,session-state}
 
 src/views/session-assistant/components/SessionPanel.vue
@@ -340,7 +340,7 @@ src/views/session-assistant/components/SessionPanel.vue
   -> src/features/spellbook-transcription（抄录弹层：同一草稿的 spellSelections 与 adventureGold）
   -> src/components/{AddItemModal,AdjustItemModal}
   -> src/components/ui/{ExpandableOptionCard,ListShell,StatTile,UiBadge,UiModal,UiTabs}
-  -> src/rules/{data/feats-2014,feats,repositories,session-state,spellcasting,starting-equipment,timeline}
+  -> src/rules/{data/feats-2014,feats,repositories,session-state,spellcasting,starting-equipment,timeline,persona-mask-selection}
   -> src/stores/session-assistant.ts（activeTab 持久化）
   -> src/types/{character,rules,session-state}
   -> src/utils/format-spell-label.ts（法术环位、英文名与仪式标签）
@@ -715,6 +715,12 @@ src/views/character-builder/components/CharacterPrintSheet.vue（页面私有打
 
 跑团局内状态的休息与资源结算由 `rules/session-state.ts` 与 `rules/session-resources.ts` 分工：前者负责 HP、法术位、力竭、生命骰与两版休息口径，后者按草稿枚举 2024 职业／子职的资源与可消耗骰池（上限、恢复时机与 `shortRestRecovery`），并负责消耗／恢复与短休力竭差额。已用量以稳定特性 id 存入 `SessionState.resourceUsage`，与休息快照共用撤回语义；2014 没有资源登记，天然为空（Q-B10-1）。
 
+丰收领域阶段由纯规则模块 `rules/harvest-phase.ts` 经 `timeline.ts` 和 `repositories.ts` 解析合法阶段，保存沿用时间线选择。`rules/harvest-session.ts` 依赖该模块与 `session-state.ts`、`session-resources.ts`、`derive.ts`、`spellcasting.ts`，产出休息、撤回及五谷丰登操作的新选择和局内状态，五谷丰登消耗既有引导神力合并池，永恒之轮恢复时校验并同步扣除一个七环以上普通法术位。`SessionPanel.vue` 收集阶段及恢复永恒之轮的法术位，在资源面板展示当前阶段与恢复入口；`useSessionPanel.ts` 调用纯规则后经 `character-drafts` Store 的 `commitSessionAndSelections` 读取最新草稿及局内状态、同步写入两份存储，保存失败时回滚已写一侧，成功才更新 Pinia，自动保存跳过已同步的快照。`SessionRestSnapshot.harvestPhaseChange` 为可选阶段变化记录，`session-state-storage.ts` 兼容旧快照并清除结构损坏的扩展字段。撤回可恢复初次选择前的未选状态；阶段已另行更换或失效时保留当前选择。五谷丰登及永恒之轮的后续消耗使旧休息快照失效。四时祝福和永恒之轮均沿用结构化资源计数及长休恢复。
+
+假面学院由 `rules/data/persona-masks-2024.ts` 提供拥有与佩戴选项，`rules/persona-mask-selection.ts` 经 `multiclass.ts`、`repositories.ts`、`source-books.ts` 解析实际吟游诗人等级、有效拥有与佩戴集合。`types/rules.ts` 的 `SubclassFeature.selectionCountByLevel`、`optionalChoice` 由 `timeline.ts` 解析为具体上下限；`option-prerequisites.ts`、`validate.ts`、`spellcasting.ts`、`feats.ts`、`weapon-attacks.ts` 共用严格面具选择结果。`rules/persona-session.ts` 处理长休替换及撤回，`types/session-state.ts` 的 `SessionRestSnapshot.personaMaskChange` 保存拥有、佩戴前后 ID 列表，与 `harvestPhaseChange` 可以共存，`services/session-state-storage.ts` 分别校验可选快照字段，兼容旧状态。`useSessionPanel.ts` 将佩戴切换或长休替换与局内状态同步提交，撤回仅在相应选择仍有效且未另行改变时恢复。`SessionPanel.vue` 负责佩戴及长休替换确认、无面者不限次数免位施放易容术的入口及特殊施法提示。佩戴状态、常备、护甲和武器熟练均派生自当前有效选择。
+
+`rules/paid-resource-recovery.ts` 依赖 `derive.ts`、`session-resources.ts`、`spellcasting.ts`、`multiclass.ts` 和 `session-state.ts`，从实际有效资源、法术位和生命骰列出二十五项目标的合法付费恢复选项，使用现有术法点、功力、锐气、宿敌、法术位以及生命骰账本。普通与契约位同环重叠时，`SessionState.usedSpellSlots` 只有环级键，无法区分对应池，该环无法作为付费选项；非重叠契约位正常支持。血源沸血按实际术士14级门槛，不经过短休治疗入口，使用 `getHitDicePoolEntries` 与 `spendHitDiceDie` 原子扣除选择的骰面组；旧总池仍可扣一枚。提交时重新读取最新草稿与局内状态，校验已用次数、费用余额和来源，扣费、恢复及清除旧休息快照同次返回；生命骰付费还清除旧生命骰消耗快照。`useSessionPanel.ts` 通过 `commitSessionAndSelections` 同步保存并刷新，`SessionPanel.vue` 提供费用选择及确认入口。规则、hook、面板回归分别见 `paid-resource-recovery.test.ts`、`a06-special-remainders.test.ts`、`paid-recovery-hook.test.ts`、`paid-recovery-panel.test.ts`。
+
 ### 8.7 rules 层
 
 ```text
@@ -745,7 +751,7 @@ src/rules/recommend.ts           -> src/rules/data/feats-2014（仅保留成长�
 src/rules/source-books.ts        -> src/rules/data/sources-2014 + src/rules/repository（迁移推导入口）
 src/rules/equipment-filter.ts    -> src/types/rules（中英文/ID、稀有度、类别、同调、来源组合筛选纯函数）
 src/rules/abilities.ts           （无 rules 内部依赖，最纯）
-src/rules/subclass-effects.ts    （无依赖，纯函数）
+src/rules/subclass-effects.ts    -> src/rules/{multiclass-features,repositories,source-books} + src/types/character（纯函数）
 src/rules/dice.ts                -> src/types/dice（骰池、d100、总和与投掷准备纯函数）
 src/rules/multiclass.ts          -> src/types/{character,multiclass}（多职业状态纯函数族：职业集合／等级／升级顺序的读写、总等级与起始职业解析、`normalizeMulticlass` 的稳定错误码；写入函数不静默失败、不改动 selections；不依赖仓库，保持最纯）
 src/rules/multiclass-prerequisites.ts -> src/rules/{repositories,source-books,multiclass,data/multiclass-2014,data/ability-labels} + src/rules/data/multiclass-2024（兼职先决：只读基础属性、anyOf 表达「或／及」、未登记先决返回 pending 不阻断）
@@ -811,6 +817,20 @@ src/styles/index.scss  -> @use src/styles/flex.scss
 - `assets/icons/DND.png` 无任何 import 引用；它仅作为 PWA 图标（`public/icons/*.png`）的一次性派生源图，派生命令见 `docs/需求文档/PWA离线与可安装-更新计划.md`。
 - 构建期脚本位于 `app/scripts/`（不属于 `src/` 拓扑）：`build-item-catalog.mjs` 等为独立 Node 脚本，`app-build-id.ts`（构建标识对账）与 `deploy-base.ts`（`VITE_BASE_URL` 归一化，供 `vite.config.ts` 推导 base、PWA 清单前缀与 `templates/` 排除规则）额外被 `vite.config.ts` 导入，因此纳入 `tsconfig.node.json` 的类型检查；它们依赖 node 内置模块，运行时代码不得反向导入。运行时的部署前缀只经 `src/config/site.ts` 的 `baseUrl`（= `import.meta.env.BASE_URL`）读取。
 - `src/utils` 当前仅包含无状态的 `format-spell-label.ts`；`src/api`、`src/constants`、顶层 `src/hooks` 当前不存在，只有出现对应真实职责时才创建。
+
+### A01、A02 与 A04 的扩展装配
+
+- `rules/repository.ts` 聚合 `data/races-muk-2014.ts`。2024 由 `rules/repositories.ts` 装配 `data/species-partners-2024.ts` 的物种、选项和特性。`rules/origins.ts` 按来源、主项和已选分支筛出有效值，供派生、校验、资源及车卡页面使用。
+- `data/additional-backgrounds-2014.ts` 向 `data/origins-2014.ts`、`data/background-features-2014.ts`、`data/starting-equipment-2014.ts` 提供背景、特性和工具范围。选择规则和装备生成保留在 rules，页面私有 hook 只组织输入。
+- `data/efa-artificer-2024.ts` 由 `data/classes-2024.ts`、`data/subclasses-2024.ts` 与 `rules/repositories.ts` 装配，`rules/validate.ts` 按有效职业版本核对仿制绑定。正式版复用施法位表和仿制方案类型，运行时身份与 UA 分离。
+
+### A03 与正式子职
+
+- `rules/data/subclasses-2014.ts` 装配 `subclasses-amonkhet-2014.ts`，`subclasses-2024.ts` 装配 `subclasses-exploring-eberron-2024.ts` 和 `official-revisions-2024.ts`。选项在对应仓库注册，时间线按父职业、来源及职业等级生成检查点。跨书奇械师子职使用正式 EFA 父项，UA 继续保留旧索引。
+
+### A06-A 试验子职
+
+`rules/data/subclasses-new-ua-2024.ts` 向 `subclasses-2024.ts` 提供 UA 子职，配套选项由 `rules/repositories.ts` 注册。来源和规则版本继续由规则层过滤。
 
 ## 9. 变更复核
 
@@ -916,3 +936,25 @@ src/components/ui/modal-layer.ts  弹窗层级（按打开顺序领取自增 z-i
 **存储边界**：草稿 `schemaVersion` 升到 10，新增 `multiclass` 与 `spellSelections.classSpellSelections`；迁移与归一化仍然只由 `services/draft-storage.ts` 负责，规则层不读写存储。局内状态新增 `HitDicePool.byDie` 与 `resourceUsage` 的同名合并用法，仍由 `services/session-state-storage.ts` 持久化。
 
 **展示层单一来源**：职业展示标签由 `rules/multiclass-session.getClassLevelLabel` 单点定义，角色卡头部、跑团助手标题、草稿列表与车卡吸底摘要共用；导出模型（`features/character-export/build-export-data`）复用同一函数，不在各页面重复拼接。
+
+### A05 职业装配与 A06-C 配套
+
+`rules/data/partner-class-builder.ts` 生成职业和分支。2014 的 `blood-hunter-2014.ts`、`illrigger-2014.ts` 与 2024 的 `pugilist-2024.ts`、`gunslinger-2024.ts` 按规则集装配。`hemocraft.ts` 解析血术属性，`spellcasting.ts` 与 `session-resources.ts` 读取职业等级、契约位和次数。`weapon-attacks.ts` 计算枪械攻击，物品选择界面核验职业限定。
+
+`rules/data/exploring-eberron-2024.ts` 提供领域法术之外的职业法术、专长与替代项。`timeline.ts` 生成可选替换，`feats.ts` 对固定背景专长与替换检查点择一授予。`multiclass-features.ts` 按来源、父职业等级、子职和选择解析有效终阶特性，时间线、角色卡、跑团面板与 `features/character-export/build-export-data.ts` 共用。
+
+怪物猎人和血族分别由 `rules/data/monster-hunter-2024.ts`、`kindred-2024.ts` 装配。`grim-hollow-heritages-2014.ts` 向 `repository.ts` 提供族裔及特质，`origins.ts`、`timeline.ts` 和 `derive.ts` 只处理有效选择。`villainous-options-2024.ts` 供新版 UA 专长和祈唤使用。2014 故事集祈唤由 `invocations-2014.ts` 按等级加入邪术师时间线，野性转化复用跑团资源。
+
+`rules/data/companion-spells-2024.ts` 向 `rules/repositories.ts` 提供同版配套法术，与基础法术一起按 `classIds` 生成职业法术候选。分书子职模块持有分级常备和固定授法的 ID。`spellcasting.ts` 按草稿来源、有效子职、所属职业等级和选择解析授法。`session-resources.ts` 复用 `derive.ts` 的 `proficiencyBonus` 计算熟练加值次数，两者均留在规则层。
+
+《歪曲之月》神秘学者的语言选项由 `rules/languages.ts` 的 `getLanguageOptionsForDraft`、`getLanguageSelectionIssue` 统一提供给 `OriginStep.vue`、`origins.ts` 和 `validate.ts`；有效禁忌学识增加一个名额，允许至多一门罕见语言，专属秘语除外。禁忌学识与现实撕裂分别由时间线魔契师法术池检查点及 `spellcasting.ts` 派生常备，现实撕裂额外提供一次长休免位资源。丰收地方历法的固定工具由 `starting-equipment.ts` 按有效特性生成稳定来源的库存项，和自然／求生技能任选、工具熟练分别经时间线及派生规则结算。三书新增次数及尸鬼骰继续使用各自数据模块的 `resource`／`dicePool` 字段和 `session-resources.ts`，包括激励之仪的等级恢复变化与部分短休回充。肌肉法师原父「法术」特性保留，新增三个稳定子特性 ID 并分别提供一次长休计数，狂暴条件由玩家确认。地城预防措施七法共用一个五次池，法术及属性手记。
+
+`FixedSpellGrant.shortRestRecovery` 由 `spellcasting.ts` 透传至 `FreeCastingGrant` 和 `session-resources.ts`；旧数据省略该字段时保持短休全回。瓦尔达飞弹学者、织网使用此字段。跑团 `SessionPanel.vue` 的法术分组额外显示独立免费施法，次数耗尽仍展示法术卡，仅具独立免费资格时不可使用普通法术位。见 `free-casting-partial-rest.test.ts`、`a06-valdas-spire-missile-webbing.test.ts`、`independent-free-casting.test.ts`。
+
+`multiclass-session.ts` 汇总有效子职 `toolProficiencies`，按所属职业归因并去重；`CharacterSheetStep.vue` 和 `SessionPanel.vue` 展示地方历法草药工具及 2014 炉灶祝福厨具熟练的实际来源。装备取得仍经 `starting-equipment.ts` 独立处理。见 `harvest-tool-proficiency.test.ts`、`harvest-tool-surfaces.test.ts`、`obojima-humblewood-fixed-effects.test.ts`。
+
+`rules/floral-passive-effects.ts` 依据有效花型、子职等级和角色派生速度解析静态展示项，`CharacterSheetStep.vue`、`SessionPanel.vue` 共用该出口。抗性、免疫、游泳／飞行速度等展示不覆写步行速度主字段。规则及组件覆盖见 `floral-passive-effects.test.ts`、`floral-passive-surfaces.test.ts`。
+
+`CharacterSheetStep.vue`、`SessionPanel.vue` 同时调用 `rules/subclass-effects.ts` 的 `getSubclassPassiveEffects`，从 `multiclass-features.ts` 与来源过滤解析当前子职常驻效果及合法玄秘显现选项。选项由 `rules/data/third-party-subclasses-crooked-moon-2024.ts` 通过 `subclasses-2024.ts` 注册；显示飞行速度、免疫、抗性及先攻优势使用共享派生角色，保持两页面同一出口。`derive.ts` 按有效子职为解剖专家医药、求生加上智力调整值（至少 +1），2014 腐败化身追加固定 AC+2 并保留特性来源，独立于变形条件。
+
+《花卉龙博考》巡野客在 `rules/data/third-party-subclasses-floral-dragons-2024.ts` 登记技能任选和固定授法。`derive.ts` 复用 `multiclass-features.ts` 的有效特性解析，在映射为智力的五项技能上追加有来源标记的感知调整值（至少 +1）。`types/rules.ts` 的 `FixedSpellGrant.canCastWithSpellSlots` 区分法术位施放权限与常备，`spellcasting.ts` 将明确许可的职业／子职固定授法加入有效法术集合，沿用已登记法术的普通法术位入口，独立的免费次数由 `session-resources.ts` 管理；巡野客 15 级花卉协作使用该字段授予龙类召唤术，保持 `alwaysPrepared: false`。
